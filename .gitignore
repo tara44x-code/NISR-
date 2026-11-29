@@ -1,0 +1,5 @@
+node_modules/
+dist/
+NISR-Data/
+renderer/fonts/
+*.log

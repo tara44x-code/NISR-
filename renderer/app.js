@@ -1,0 +1,677 @@
+/* منظومة نِسر — الواجهة */
+(() => {
+  const L = window.Logic;
+  const api = window.api;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const e = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  const S = { data: null, view: 'dashboard', draft: null, photoCache: {}, promo: null, logo: null };
+  const settings = () => S.data.settings;
+  const members = () => S.data.members;
+
+  /* ============ أدوات ============ */
+  function toast(msg, type = '') {
+    const t = document.createElement('div');
+    t.className = 'toast ' + type;
+    t.textContent = msg;
+    $('#toasts').appendChild(t);
+    setTimeout(() => { t.style.transition = '.4s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 3200);
+  }
+  function modal(title, text, buttons) {
+    return new Promise((resolve) => {
+      const bg = document.createElement('div');
+      bg.className = 'modal-bg';
+      bg.innerHTML = `<div class="modal"><h3>${e(title)}</h3><p>${e(text)}</p><div class="acts"></div></div>`;
+      buttons.forEach(([label, cls, val]) => {
+        const b = document.createElement('button');
+        b.className = 'btn ' + cls; b.textContent = label;
+        b.onclick = () => { bg.remove(); resolve(val); };
+        $('.acts', bg).appendChild(b);
+      });
+      document.body.appendChild(bg);
+    });
+  }
+  const confirmBox = (title, text, okLabel = 'تأكيد', cls = 'primary') => modal(title, text, [[okLabel, cls, true], ['إلغاء', '', false]]);
+  async function persist() {
+    try { await api.saveData(S.data); return true; }
+    catch (err) { toast('تعذر الحفظ: ' + err.message, 'err'); return false; }
+  }
+  async function photoOf(id) {
+    if (!(id in S.photoCache)) S.photoCache[id] = await api.getPhoto(id);
+    return S.photoCache[id];
+  }
+  async function withPhotos(list) {
+    const out = [];
+    for (const m of list) out.push({ ...m, photoData: await photoOf(m.id) });
+    return out;
+  }
+  const rankOptions = (sel, withEmpty = '') => (withEmpty ? `<option value="">${withEmpty}</option>` : '') +
+    settings().ranks.map((r) => `<option ${r.name === sel ? 'selected' : ''}>${e(r.name)}</option>`).join('');
+  const nameSafe = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim();
+
+  /* ============ الدخول والقفل ============ */
+  let lockTimer;
+  function resetLockTimer() {
+    clearTimeout(lockTimer);
+    const mins = S.data ? +settings().autoLockMinutes : 0;
+    if (mins > 0) lockTimer = setTimeout(() => lock(true), mins * 60000);
+  }
+  async function lock(auto) {
+    await api.lock();
+    S.data = null; S.photoCache = {};
+    $('#app').classList.add('hidden');
+    $('#login').classList.remove('hidden');
+    $('#pw').value = ''; $('#pw').focus();
+    $('#loginErr').textContent = auto ? 'تم قفل البرنامج تلقائياً لعدم الاستخدام' : '';
+  }
+  $('#loginForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const pw = L.toWesternDigits($('#pw').value);
+    if (!(await api.login(pw))) {
+      $('#loginErr').textContent = 'كلمة السر غير صحيحة';
+      $('.login-card').classList.remove('shake'); void $('.login-card').offsetWidth; $('.login-card').classList.add('shake');
+      $('#pw').select();
+      return;
+    }
+    const d = await api.loadData();
+    d.settings = { ...L.DEFAULT_SETTINGS, ...(d.settings || {}) };
+    d.settings.cycles = { ...L.DEFAULT_SETTINGS.cycles, ...(d.settings.cycles || {}) };
+    d.members = d.members || [];
+    S.data = d;
+    S.logo = S.logo || await api.logoData();
+    $('#login').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    applyOrg();
+    go('dashboard');
+    resetLockTimer();
+    const up = L.upcomingCycle(settings());
+    const n = L.eligibleList(members(), settings(), up.year, up.cycle, 'all').length;
+    if (n) toast(`تنبيه: ${n} منتسب مستحق للترقية بوجبة ${L.fmtDate(up.date)}`, 'ok');
+  });
+  ['mousemove', 'keydown', 'click', 'wheel'].forEach((ev) => document.addEventListener(ev, () => S.data && resetLockTimer(), { passive: true }));
+  $('#lockBtn').onclick = () => lock(false);
+
+  function applyOrg() {
+    $('#org1').textContent = settings().org1;
+    $('#org2').textContent = settings().org2;
+    $('#loginOrg').textContent = `${settings().org1} — ${settings().org2}`;
+  }
+  function tick() {
+    const d = new Date();
+    $('#clockTm').textContent = d.toLocaleTimeString('en-GB');
+    $('#clockDt').textContent = d.toLocaleDateString('ar-IQ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  }
+  setInterval(tick, 1000); tick();
+
+  /* ============ التنقل ============ */
+  $$('.nav[data-view]').forEach((n) => n.addEventListener('click', () => go(n.dataset.view)));
+  async function go(view, arg) {
+    if (S.view === 'form' && S.dirty && view !== 'form') {
+      if (!(await confirmBox('تغييرات غير محفوظة', 'هل تريد الخروج بدون حفظ التغييرات؟', 'خروج بدون حفظ', 'danger'))) return;
+    }
+    S.dirty = false;
+    if (view === 'new') { S.draft = blankMember(); view = 'form'; }
+    if (view === 'edit') { S.draft = structuredClone(members().find((m) => m.id === arg)); view = 'form'; }
+    S.view = view;
+    $$('.nav').forEach((n) => n.classList.toggle('active', n.dataset.view === (view === 'form' ? (S.draft && members().some((m) => m.id === S.draft.id) ? 'members' : 'new') : view)));
+    const v = $('#view');
+    v.scrollTop = 0;
+    v.className = view === 'settings' ? 'settings-view' : '';
+    ({ dashboard: viewDashboard, members: viewMembers, form: viewForm, promotions: viewPromotions, exports: viewExports, settings: viewSettings })[view]();
+  }
+
+  /* ============ الرئيسية ============ */
+  function viewDashboard() {
+    const ms = members();
+    const active = ms.filter(L.isActive);
+    const up = L.upcomingCycle(settings());
+    const elig = L.eligibleList(ms, settings(), up.year, up.cycle, 'all');
+    const counts = settings().ranks.map((r) => ({ r: r.name, n: active.filter((m) => L.currentRank(m, settings()) === r.name).length }));
+    const max = Math.max(1, ...counts.map((c) => c.n));
+    const noPhoto = ms.filter((m) => !m.hasPhoto).length;
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>لوحة <span>المتابعة</span></h2>
+        <div class="flex"><button class="btn primary" data-go="new">＋ إضافة منتسب</button><button class="btn gold" data-go="promotions">★ الترقيات</button></div></div>
+      ${elig.length ? `<div class="alert-banner"><span class="big">★</span><span>يوجد <b style="color:var(--gold)">${elig.length}</b> منتسب مستحق للترقية بوجبة ${up.cycle === 'jan' ? 'كانون' : 'تموز'} ${L.fmtDate(up.date)}</span><button class="btn gold sm" data-go="promotions" style="margin-right:auto">عرض المستحقين</button></div>` : ''}
+      <div class="stats">
+        <div class="stat" style="--c:var(--cyan)"><div class="l">إجمالي المنتسبين</div><div class="n">${ms.length}</div><div class="s">مسجلين بالمنظومة</div></div>
+        <div class="stat" style="--c:var(--green)"><div class="l">مستمرين بالخدمة</div><div class="n">${active.length}</div><div class="s">${ms.length - active.length} غير مستمر</div></div>
+        <div class="stat" style="--c:var(--gold)"><div class="l">مستحقين الوجبة القادمة</div><div class="n">${elig.length}</div><div class="s">${L.fmtDate(up.date)}</div></div>
+        <div class="stat" style="--c:var(--pink)"><div class="l">بدون صورة</div><div class="n">${noPhoto}</div><div class="s">يُفضّل إكمال الصور</div></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>توزيع المنتسبين حسب الرتبة</h3><div class="bars">
+          ${counts.map((c) => `<div class="bar"><span>${e(c.r)}</span><div class="track"><div class="fill" style="width:0" data-w="${(c.n / max) * 100}"></div></div><span class="v">${c.n}</span></div>`).join('')}
+        </div></div>
+        <div class="card"><h3>المستحقين بالوجبة القادمة</h3>
+          ${elig.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>الاسم</th><th>الرتبة</th><th>إلى</th><th>الاستحقاق</th></tr></thead><tbody>
+            ${elig.slice(0, 9).map(({ m, info }) => `<tr data-edit="${m.id}" style="cursor:pointer"><td>${e(m.name)}</td><td><span class="chip">${e(info.current)}</span></td><td><span class="chip gold">${e(info.next)}</span></td><td>${L.fmtDate(info.due)}</td></tr>`).join('')}
+          </tbody></table></div>` : '<div class="empty">لا يوجد مستحقين بالوجبة القادمة</div>'}
+        </div>
+      </div>`;
+    requestAnimationFrame(() => $$('.fill').forEach((f) => { f.style.width = f.dataset.w + '%'; }));
+    bindCommon();
+  }
+  function bindCommon() {
+    $$('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+    $$('[data-edit]').forEach((b) => (b.onclick = (ev) => { if (!ev.target.closest('button,input')) go('edit', b.dataset.edit); }));
+  }
+
+  /* ============ المنتسبين ============ */
+  const listState = { q: '', rank: '', status: '' };
+  function filteredMembers() {
+    const q = L.toWesternDigits(listState.q).trim();
+    return members().filter((m) => {
+      if (listState.rank && L.currentRank(m, settings()) !== listState.rank) return false;
+      if (listState.status && (m.status || L.STATUSES[0]) !== listState.status) return false;
+      if (!q) return true;
+      return [m.name, m.statNo, m.idNo].some((x) => String(x || '').includes(q));
+    }).sort((a, b) => L.rankIndex(settings(), L.currentRank(b, settings())) - L.rankIndex(settings(), L.currentRank(a, settings())) || String(a.name).localeCompare(String(b.name), 'ar'));
+  }
+  function viewMembers() {
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>سجل <span>المنتسبين</span></h2>
+        <div class="toolbar">
+          <div class="search"><input id="q" placeholder="بحث بالاسم أو الرقم الإحصائي أو رقم الهوية" value="${e(listState.q)}"></div>
+          <select id="fRank">${rankOptions(listState.rank, 'كل الرتب')}</select>
+          <select id="fStatus"><option value="">كل الحالات</option>${L.STATUSES.map((s) => `<option ${s === listState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+          <button class="btn primary" data-go="new">＋ إضافة</button>
+        </div></div>
+      <div class="card" style="padding:0"><div class="tbl-wrap" style="border:0" id="listBox"></div></div>`;
+    $('#q').oninput = (ev) => { listState.q = ev.target.value; renderList(); };
+    $('#fRank').onchange = (ev) => { listState.rank = ev.target.value; renderList(); };
+    $('#fStatus').onchange = (ev) => { listState.status = ev.target.value; renderList(); };
+    bindCommon();
+    renderList();
+    $('#q').focus();
+  }
+  function renderList() {
+    const list = filteredMembers();
+    if (!list.length) { $('#listBox').innerHTML = `<div class="empty">${members().length ? 'لا توجد نتائج مطابقة' : 'لا يوجد منتسبين بعد — اضغط «إضافة» للبدء'}</div>`; return; }
+    $('#listBox').innerHTML = `<table class="t"><thead><tr><th>ت</th><th>الصورة</th><th>الرقم الإحصائي</th><th>الاسم الرباعي واللقب</th><th>الرتبة</th><th>الترقية القادمة</th><th>الاستحقاق</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
+      ${list.map((m, i) => {
+        const info = L.nextPromotion(m, settings());
+        const st = m.status || L.STATUSES[0];
+        return `<tr data-edit="${m.id}" style="cursor:pointer"><td>${i + 1}</td><td><img class="thumb" data-photo="${m.id}" alt=""></td>
+          <td>${e(m.statNo)}</td><td style="font-weight:800">${e(m.name)}</td><td><span class="chip">${e(info.current)}</span></td>
+          <td>${info.next ? `<span class="chip gold">${e(info.next)}</span>` : '<span class="chip green">آخر رتبة</span>'}</td>
+          <td>${info.due ? L.fmtDate(info.due) : '—'}${info.delay ? ` <span class="chip red">+${info.delay} شهر</span>` : ''}</td>
+          <td><span class="chip ${st === L.STATUSES[0] ? 'green' : 'pink'}">${e(st)}</span></td>
+          <td><div class="row-actions">
+            <button class="btn sm icon" title="طباعة" data-act="print" data-id="${m.id}">🖨</button>
+            <button class="btn sm icon" title="PDF" data-act="pdf" data-id="${m.id}">PDF</button>
+            <button class="btn sm icon" title="Word" data-act="word" data-id="${m.id}">W</button>
+            <button class="btn sm icon danger" title="حذف" data-act="del" data-id="${m.id}">✕</button></div></td></tr>`;
+      }).join('')}</tbody></table>`;
+    bindCommon();
+    $$('[data-act]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); memberAction(b.dataset.act, b.dataset.id); }));
+    $$('img[data-photo]').forEach(async (img) => {
+      const p = await photoOf(img.dataset.photo);
+      if (p) img.src = p; else img.style.visibility = 'hidden';
+    });
+  }
+  async function memberAction(act, id) {
+    const m = members().find((x) => x.id === id);
+    if (!m) return;
+    if (act === 'del') {
+      if (!(await confirmBox('حذف منتسب', `هل أنت متأكد من حذف «${m.name}» نهائياً؟\nلا يمكن التراجع عن الحذف.`, 'حذف', 'danger'))) return;
+      S.data.members = members().filter((x) => x.id !== id);
+      await api.deletePhoto(id); delete S.photoCache[id];
+      await persist(); toast('تم الحذف', 'ok'); renderList(); return;
+    }
+    await exportMembers(act, [m], m.name);
+  }
+  async function exportMembers(kind, list, baseName) {
+    if (!list.length) return toast('لا يوجد منتسبين للتصدير', 'err');
+    const full = await withPhotos(list);
+    const base = nameSafe(baseName) || 'استمارات المنتسبين';
+    try {
+      let r;
+      if (kind === 'print') r = await api.printHtml(PrintT.membersHtml(full, settings(), S.logo));
+      else if (kind === 'pdf') r = await api.exportPdf(PrintT.membersHtml(full, settings(), S.logo), base + '.pdf');
+      else if (kind === 'word') r = await api.exportWord(full, settings(), base + '.docx');
+      else if (kind === 'excel') r = await api.exportExcel([excelSheet(list)], base + '.xlsx');
+      if (r && kind !== 'print') toast('تم الحفظ: ' + r, 'ok');
+    } catch (err) { toast('خطأ: ' + err.message, 'err'); }
+  }
+  function excelSheet(list) {
+    const st = settings();
+    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية', 'الحالة', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
+    const rows = list.map((m, i) => {
+      const info = L.nextPromotion(m, st);
+      const a = m.address || {};
+      return [i + 1, m.statNo, m.name, info.current, m.idNo, m.status || L.STATUSES[0],
+        (m.appointments || []).map((x) => `أمر ${x.no || '-'} في ${L.fmtDate(x.date) || '-'}${x.issuer ? ' / ' + x.issuer : ''}`).join('\n'),
+        L.sortedPromotions(m).map((x) => `${x.rank}: أمر ${x.no || '-'} في ${L.fmtDate(x.date)}`).join('\n'),
+        L.fmtDate(info.from), info.next || 'آخر رتبة', L.fmtDate(info.due),
+        a.gov, a.district, a.hay, a.mahalla, a.zuqaq, a.type, a.houseNo, a.building,
+        (m.directorates || []).map((x) => `${x.name || '-'} (كتاب ${x.bookNo || '-'} في ${L.fmtDate(x.date) || '-'}${x.releaseDate ? '، انفكاك ' + L.fmtDate(x.releaseDate) : ''})`).join('\n'),
+        (m.penalties || []).map((x) => `${x.desc || '-'} (${x.months || 0} شهر)`).join('\n'), m.notes];
+    });
+    return { name: 'المنتسبين', title: `${st.org1} / ${st.org2} — سجل المنتسبين`, headers, rows,
+      widths: [5, 14, 30, 12, 15, 13, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25] };
+  }
+
+  /* ============ الاستمارة ============ */
+  function blankMember() {
+    return { id: uid(), statNo: '', name: '', idNo: '', startRank: settings().ranks[0].name, status: L.STATUSES[0],
+      appointments: [{ no: '', date: '', issuer: '' }], promotions: [], address: { type: '' }, directorates: [], penalties: [], notes: '', hasPhoto: false, _photo: undefined };
+  }
+  function viewForm() {
+    const d = S.draft;
+    const isNew = !members().some((m) => m.id === d.id);
+    const a = d.address || (d.address = {});
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>${isNew ? 'إضافة' : 'تعديل'} <span>استمارة منتسب</span></h2>
+        <div class="flex muted">الحقول المؤشرة بـ * مطلوبة</div></div>
+      <div class="card"><h3>المعلومات الشخصية</h3>
+        <div class="personal"><div>
+          <div class="grid g2">
+            <label class="f">الرقم الإحصائي *<input class="num" data-b="statNo" value="${e(d.statNo)}" placeholder="أرقام فقط"></label>
+            <label class="f">رقم الهوية<input class="num" data-b="idNo" value="${e(d.idNo)}" placeholder="أرقام فقط"></label>
+          </div>
+          <label class="f mt">الاسم الرباعي واللقب *<input class="alpha" data-b="name" value="${e(d.name)}" placeholder="حروف فقط بدون أرقام" style="font-size:17px;font-weight:800"></label>
+          <div class="grid g2 mt">
+            <label class="f">الرتبة عند التعيين<select data-b="startRank">${rankOptions(d.startRank)}</select></label>
+            <label class="f">الحالة<select data-b="status">${L.STATUSES.map((s) => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+          </div>
+          <div class="next-box" id="nextBox"></div>
+        </div>
+        <div><div class="photo-box" id="photoBox"><div class="ph"><span class="big">📷</span>اضغط لإضافة صورة</div></div>
+          <div class="photo-tools"><button class="btn sm" id="photoPick">تغيير</button><button class="btn sm danger" id="photoDel">حذف</button></div></div>
+        </div></div>
+      <div class="card"><h3>أوامر التعيين <span class="act"><button class="btn sm" data-add="appointments">＋ إضافة أمر</button></span></h3><div class="rows" id="rows-appointments"></div></div>
+      <div class="card"><h3>الترقيات <span class="act"><button class="btn sm" data-add="promotions">＋ إضافة ترقية</button></span></h3><div class="rows" id="rows-promotions"></div></div>
+      <div class="card"><h3>عنوان السكن</h3>
+        <div class="grid g4">
+          <label class="f">المحافظة<select data-a="gov"><option value="">— اختر —</option>${L.GOVERNORATES.map((g) => `<option ${g === a.gov ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+          <label class="f">القضاء<input data-a="district" value="${e(a.district)}"></label>
+          <label class="f">الحي<input data-a="hay" value="${e(a.hay)}"></label>
+          <label class="f">محلة<input data-a="mahalla" value="${e(a.mahalla)}"></label>
+          <label class="f">زقاق<input data-a="zuqaq" value="${e(a.zuqaq)}"></label>
+          <label class="f">دار / شقة<select data-a="type"><option value="">— اختر —</option>${['دار', 'شقة'].map((x) => `<option ${x === a.type ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+          <label class="f">رقم الدار / الشقة<input data-a="houseNo" value="${e(a.houseNo)}"></label>
+          <label class="f">العمارة<input data-a="building" value="${e(a.building)}" ${a.type === 'دار' ? 'disabled' : ''} placeholder="للشقة فقط"></label>
+        </div></div>
+      <div class="card"><h3>المديريات التي خدم بها <span class="act"><button class="btn sm" data-add="directorates">＋ إضافة مديرية</button></span></h3><div class="rows" id="rows-directorates"></div></div>
+      <div class="card"><h3>العقوبات المؤخرة للترقية <span class="act"><button class="btn sm" data-add="penalties">＋ إضافة عقوبة</button></span></h3>
+        <div class="muted" style="font-size:13px;margin:-6px 0 10px">مدة التأخير بالأشهر تُضاف تلقائياً على موعد استحقاق الترقية القادمة</div><div class="rows" id="rows-penalties"></div></div>
+      <div class="card"><h3>ملاحظات</h3><textarea data-b="notes">${e(d.notes)}</textarea></div>
+      <div class="form-actions">
+        <button class="btn primary" id="saveBtn">✔ حفظ</button>
+        <button class="btn green" id="saveNewBtn">حفظ وإضافة جديد</button>
+        <button class="btn gold" id="fPrint">🖨 طباعة</button>
+        <button class="btn" id="fPdf">PDF</button>
+        <button class="btn" id="fWord">Word</button>
+        <button class="btn danger" id="cancelBtn" style="margin-right:auto">إلغاء</button>
+      </div>`;
+    ['appointments', 'promotions', 'directorates', 'penalties'].forEach(renderRows);
+    bindInputs($('#view'));
+    $$('[data-add]').forEach((b) => (b.onclick = () => {
+      const k = b.dataset.add;
+      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' } }[k];
+      (d[k] = d[k] || []).push(blank); S.dirty = true; renderRows(k);
+      const last = $(`#rows-${k} .rowline:last-child input, #rows-${k} .rowline:last-child select`); if (last) last.focus();
+    }));
+    $('#photoBox').onclick = $('#photoPick').onclick = () => $('#photoInput').click();
+    $('#photoDel').onclick = () => { d._photo = null; S.dirty = true; showPhoto(); };
+    $('#saveBtn').onclick = () => saveDraft(false);
+    $('#saveNewBtn').onclick = () => saveDraft(true);
+    $('#cancelBtn').onclick = () => go('members');
+    $('#fPrint').onclick = () => draftExport('print');
+    $('#fPdf').onclick = () => draftExport('pdf');
+    $('#fWord').onclick = () => draftExport('word');
+    showPhoto(); updateNext();
+    $('[data-b="statNo"]').focus();
+  }
+  async function draftExport(kind) {
+    const d = S.draft;
+    const photo = d._photo !== undefined ? d._photo : await photoOf(d.id);
+    const m = { ...d, photoData: photo };
+    const base = nameSafe(d.name) || 'استمارة';
+    try {
+      let r;
+      if (kind === 'print') r = await api.printHtml(PrintT.membersHtml([m], settings(), S.logo));
+      if (kind === 'pdf') r = await api.exportPdf(PrintT.membersHtml([m], settings(), S.logo), base + '.pdf');
+      if (kind === 'word') r = await api.exportWord([m], settings(), base + '.docx');
+      if (r && kind !== 'print') toast('تم الحفظ: ' + r, 'ok');
+    } catch (err) { toast('خطأ: ' + err.message, 'err'); }
+  }
+  async function showPhoto() {
+    const d = S.draft;
+    const p = d._photo !== undefined ? d._photo : await photoOf(d.id);
+    $('#photoBox').innerHTML = p ? `<img src="${p}">` : '<div class="ph"><span class="big">📷</span>اضغط لإضافة صورة</div>';
+  }
+  $('#photoInput').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f || !S.draft) return;
+    const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const W = 360, H = 450, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    S.draft._photo = c.toDataURL('image/jpeg', 0.88); S.dirty = true;
+    showPhoto();
+  });
+
+  const ROW_DEF = {
+    appointments: { cls: 'r-app', fields: [['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الأمر', 'date'], ['issuer', 'جهة إصدار الأمر', '']] },
+    promotions: { cls: 'r-pro', fields: [['rank', 'الرتبة', 'rank'], ['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الترقية', 'date']] },
+    directorates: { cls: 'r-dir', fields: [['name', 'اسم المديرية', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'التاريخ', 'date'], ['releaseDate', 'تاريخ الانفكاك', 'date']] },
+    penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة', 'date']] },
+  };
+  function renderRows(k) {
+    const box = $(`#rows-${k}`);
+    const list = S.draft[k] || [];
+    const def = ROW_DEF[k];
+    if (!list.length) { box.innerHTML = '<div class="empty" style="padding:14px">لا يوجد — اضغط زر الإضافة</div>'; return; }
+    box.innerHTML = list.map((row, i) => `<div class="rowline ${def.cls}"><div class="idx">${i + 1}</div>
+      ${def.fields.map(([f, lab, type]) => {
+        const locked = k === 'promotions' && f !== 'rank' && !row.rank;
+        if (type === 'rank') return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${rankOptions(row.rank, '— اختر الرتبة —')}</select></label>`;
+        const val = type === 'date' ? L.fmtDate(row[f]) : row[f];
+        return `<label class="f">${lab}<input class="${type}" data-l="${k}" data-i="${i}" data-k="${f}" value="${e(val)}" ${type === 'date' ? 'placeholder="يوم/شهر/سنة"' : ''} ${locked ? 'disabled title="اختر الرتبة أولاً"' : ''}></label>`;
+      }).join('')}
+      <button class="btn sm icon danger" data-del="${k}" data-i="${i}" title="حذف">✕</button></div>`).join('');
+    bindInputs(box);
+    $$('[data-del]', box).forEach((b) => (b.onclick = () => { S.draft[k].splice(+b.dataset.i, 1); S.dirty = true; renderRows(k); updateNext(); }));
+  }
+  function setVal(el, v) {
+    const d = S.draft;
+    if (el.dataset.b) d[el.dataset.b] = v;
+    else if (el.dataset.a) d.address[el.dataset.a] = v;
+    else if (el.dataset.l) d[el.dataset.l][+el.dataset.i][el.dataset.k] = v;
+    S.dirty = true;
+  }
+  function bindInputs(root) {
+    $$('input, select, textarea', root).forEach((el) => {
+      if (el.id === 'photoInput' || el._bound) return;
+      el._bound = true;
+      if (el.classList.contains('num')) {
+        el.addEventListener('input', () => {
+          const clean = L.onlyDigits(el.value);
+          if (clean !== el.value) { el.value = clean; flash(el, 'هذا الحقل يقبل أرقاماً فقط'); }
+          setVal(el, clean); if (el.dataset.k === 'months') updateNext();
+        });
+      } else if (el.classList.contains('alpha')) {
+        el.addEventListener('input', () => {
+          if (L.hasDigits(el.value)) { el.value = el.value.replace(/[0-9٠-٩۰-۹]/g, ''); flash(el, 'الاسم يُكتب بالحروف فقط بدون أرقام'); }
+          setVal(el, el.value.replace(/\s+/g, ' ').trimStart());
+        });
+      } else if (el.classList.contains('date')) {
+        el.addEventListener('input', () => { el.value = L.toWesternDigits(el.value).replace(/[^\d/\-.]/g, ''); el.classList.remove('bad'); });
+        el.addEventListener('blur', () => {
+          if (!el.value.trim()) { setVal(el, ''); updateNext(); return; }
+          const iso = L.parseDate(el.value);
+          if (!iso) { el.classList.add('bad'); toast('تاريخ غير صحيح — اكتبه مثل 12/3/26', 'err'); return; }
+          el.value = L.fmtDate(iso); el.classList.remove('bad'); setVal(el, iso);
+          if (el.dataset.l === 'directorates') checkRelease(+el.dataset.i, el);
+          updateNext();
+        });
+        el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') el.blur(); });
+      } else {
+        el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+          setVal(el, el.value);
+          if (el.dataset.l === 'promotions' && el.dataset.k === 'rank') { renderRows('promotions'); }
+          if (el.dataset.a === 'type') { const b = $('[data-a="building"]'); b.disabled = el.value === 'دار'; if (b.disabled) { b.value = ''; S.draft.address.building = ''; } }
+          if (el.dataset.b === 'startRank' || el.dataset.l === 'promotions') updateNext();
+        });
+      }
+    });
+  }
+  function checkRelease(i, el) {
+    const r = S.draft.directorates[i];
+    if (r.date && r.releaseDate && r.releaseDate < r.date) { el.classList.add('bad'); toast('تاريخ الانفكاك يجب أن يكون بعد تاريخ الكتاب', 'err'); }
+  }
+  function flash(el, msg) {
+    el.classList.add('bad'); setTimeout(() => el.classList.remove('bad'), 700);
+    if (!el._warned || Date.now() - el._warned > 2500) { toast(msg, 'err'); el._warned = Date.now(); }
+  }
+  function updateNext() {
+    const box = $('#nextBox'); if (!box) return;
+    const info = L.nextPromotion(S.draft, settings());
+    box.innerHTML = `<label class="f">الرتبة الحالية<div class="ro">${e(info.current)}</div></label>
+      <label class="f">الترقية القادمة<div class="ro gold">${info.next ? e(info.next) : 'آخر رتبة'}</div></label>
+      <label class="f">تاريخ الاستحقاق<div class="ro gold">${info.due ? L.fmtDate(info.due) + (info.delay ? ` (+${info.delay} شهر)` : '') : (info.next ? 'أدخل تاريخ التعيين' : '—')}</div></label>`;
+  }
+  async function saveDraft(andNew) {
+    $$('input.date').forEach((el) => el.dispatchEvent(new Event('blur')));
+    if ($$('input.bad').length) { toast('صحح الحقول المؤشرة باللون الأحمر أولاً', 'err'); $('input.bad').focus(); return; }
+    const d = S.draft;
+    d.name = (d.name || '').trim();
+    if (!d.statNo) { toast('الرقم الإحصائي مطلوب', 'err'); $('[data-b="statNo"]').focus(); return; }
+    if (!d.name) { toast('الاسم الرباعي واللقب مطلوب', 'err'); $('[data-b="name"]').focus(); return; }
+    const dup = members().find((m) => m.statNo === d.statNo && m.id !== d.id);
+    if (dup) { toast(`الرقم الإحصائي مستخدم مسبقاً للمنتسب: ${dup.name}`, 'err'); return; }
+    const clean = (arr, keys) => (arr || []).filter((r) => keys.some((k) => String(r[k] || '').trim()));
+    d.appointments = clean(d.appointments, ['no', 'date', 'issuer']);
+    d.promotions = clean(d.promotions, ['rank']);
+    d.directorates = clean(d.directorates, ['name', 'bookNo', 'date', 'releaseDate']);
+    d.penalties = clean(d.penalties, ['desc', 'months']);
+    if (d._photo !== undefined) {
+      if (d._photo) { await api.savePhoto(d.id, d._photo); d.hasPhoto = true; }
+      else { await api.deletePhoto(d.id); d.hasPhoto = false; }
+      S.photoCache[d.id] = d._photo;
+    }
+    const { _photo, ...rec } = d;
+    rec.updatedAt = new Date().toISOString();
+    const i = members().findIndex((m) => m.id === d.id);
+    if (i >= 0) members()[i] = rec; else { rec.createdAt = rec.updatedAt; members().push(rec); }
+    if (!(await persist())) return;
+    S.dirty = false;
+    toast('تم حفظ المنتسب بنجاح ✔', 'ok');
+    if (andNew) go('new'); else go('members');
+  }
+
+  /* ============ الترقيات والفرز ============ */
+  function viewPromotions() {
+    const up = L.upcomingCycle(settings());
+    S.promo = S.promo || { year: up.year, cycle: up.cycle, group: 'all', selected: new Set(), orderNo: '' };
+    const p = S.promo;
+    const st = settings();
+    const split = st.groupSplitRank;
+    const idx = L.rankIndex(st, split);
+    const lowNames = st.ranks.slice(1, Math.max(1, idx)).map((r) => r.name).join(' و ');
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>الترقيات <span>والفرز</span></h2></div>
+      <div class="card"><h3>اختيار الوجبة</h3>
+        <div class="toolbar">
+          <label class="f" style="width:140px">السنة<input class="num" id="pYear" value="${p.year}" maxlength="4"></label>
+          <label class="f">الوجبة<div class="seg" id="pCycle">
+            <button data-c="jan" class="${p.cycle === 'jan' ? 'on' : ''}">كانون (${st.cycles.janDay}/1)</button>
+            <button data-c="jul" class="${p.cycle === 'jul' ? 'on' : ''}">تموز (${st.cycles.julDay}/7)</button></div></label>
+          <label class="f" style="min-width:300px">الفئة<select id="pGroup">
+            <option value="all">جميع المستحقين</option>
+            <option value="low" ${p.group === 'low' ? 'selected' : ''}>الترقية إلى ${e(lowNames || '—')}</option>
+            <option value="high" ${p.group === 'high' ? 'selected' : ''}>الترقية إلى ${e(split)} فما فوق</option>
+            <optgroup label="رتبة محددة">${st.ranks.slice(1).map((r) => `<option value="${e(r.name)}" ${p.group === r.name ? 'selected' : ''}>الترقية إلى ${e(r.name)}</option>`).join('')}</optgroup>
+          </select></label>
+          <div style="align-self:flex-end" class="flex">
+            <button class="btn gold" id="pExcel">Excel</button><button class="btn" id="pPrint">🖨 طباعة القائمة</button><button class="btn" id="pPdf">PDF</button>
+          </div>
+        </div></div>
+      <div class="card"><h3>المستحقين <span class="count-big" id="pCount"></span></h3><div id="pList"></div>
+        <div class="promo-bar">
+          <label class="f">رقم أمر الترقية<input class="num" id="pOrder" value="${e(p.orderNo)}" placeholder="أرقام فقط"></label>
+          <label class="f">تاريخ الترقية<div class="ro gold" id="pDate"></div></label>
+          <button class="btn green" id="pDo" style="align-self:flex-end">★ ترقية المحددين دفعة واحدة</button>
+          <span class="muted" id="pSel" style="align-self:flex-end"></span>
+        </div></div>`;
+    $('#pYear').oninput = (ev) => { ev.target.value = L.onlyDigits(ev.target.value).slice(0, 4); if (ev.target.value.length === 4) { p.year = +ev.target.value; p.selected.clear(); renderPromo(); } };
+    $$('#pCycle button').forEach((b) => (b.onclick = () => { p.cycle = b.dataset.c; p.selected.clear(); $$('#pCycle button').forEach((x) => x.classList.toggle('on', x === b)); renderPromo(); }));
+    $('#pGroup').onchange = (ev) => { p.group = ev.target.value; p.selected.clear(); renderPromo(); };
+    $('#pOrder').oninput = (ev) => { ev.target.value = L.onlyDigits(ev.target.value); p.orderNo = ev.target.value; };
+    $('#pDo').onclick = doPromote;
+    $('#pExcel').onclick = () => promoExport('excel');
+    $('#pPrint').onclick = () => promoExport('print');
+    $('#pPdf').onclick = () => promoExport('pdf');
+    renderPromo();
+  }
+  function promoList() { const p = S.promo; return L.eligibleList(members(), settings(), p.year, p.cycle, p.group); }
+  function renderPromo() {
+    const p = S.promo;
+    const list = promoList();
+    const date = L.cycleDate(settings(), p.year, p.cycle);
+    $('#pDate').textContent = L.fmtDate(date);
+    $('#pCount').textContent = `— ${list.length} منتسب`;
+    if (!list.length) { $('#pList').innerHTML = '<div class="empty">لا يوجد مستحقين لهذه الوجبة والفئة</div>'; updateSel(); return; }
+    if (p.selected.size === 0 && !p._touched) list.forEach(({ m }) => p.selected.add(m.id));
+    $('#pList').innerHTML = `<div class="tbl-wrap"><table class="t"><thead><tr><th><input type="checkbox" id="pAll"></th><th>ت</th><th>الرقم الإحصائي</th><th>الاسم</th><th>الرتبة الحالية</th><th>الترقية إلى</th><th>تاريخ آخر رتبة</th><th>تاريخ الاستحقاق</th><th>ملاحظة</th></tr></thead><tbody>
+      ${list.map(({ m, info }, i) => `<tr class="${p.selected.has(m.id) ? 'sel' : ''}"><td><input type="checkbox" data-pid="${m.id}" ${p.selected.has(m.id) ? 'checked' : ''}></td><td>${i + 1}</td>
+        <td>${e(m.statNo)}</td><td style="font-weight:800">${e(m.name)}</td><td><span class="chip">${e(info.current)}</span></td><td><span class="chip gold">${e(info.next)}</span></td>
+        <td>${L.fmtDate(info.from)}</td><td>${L.fmtDate(info.due)}</td><td>${info.delay ? `<span class="chip red">مؤخر ${info.delay} شهر</span>` : (info.due < L.cycleDate(settings(), p.cycle === 'jan' ? p.year - 1 : p.year, p.cycle === 'jan' ? 'jul' : 'jan') ? '<span class="chip pink">متأخر من وجبة سابقة</span>' : '')}</td></tr>`).join('')}
+      </tbody></table></div>`;
+    $$('[data-pid]').forEach((c) => (c.onchange = () => { p._touched = true; c.checked ? p.selected.add(c.dataset.pid) : p.selected.delete(c.dataset.pid); c.closest('tr').classList.toggle('sel', c.checked); updateSel(); }));
+    $('#pAll').checked = list.every(({ m }) => p.selected.has(m.id));
+    $('#pAll').onchange = (ev) => { p._touched = true; list.forEach(({ m }) => (ev.target.checked ? p.selected.add(m.id) : p.selected.delete(m.id))); renderPromo(); };
+    updateSel();
+  }
+  function updateSel() {
+    const ids = new Set(promoList().map(({ m }) => m.id));
+    const n = [...S.promo.selected].filter((id) => ids.has(id)).length;
+    $('#pSel').textContent = `المحددين: ${n}`;
+  }
+  async function doPromote() {
+    const p = S.promo;
+    const list = promoList().filter(({ m }) => p.selected.has(m.id));
+    if (!list.length) return toast('لم يتم تحديد أي منتسب', 'err');
+    if (!p.orderNo) { toast('أدخل رقم أمر الترقية', 'err'); $('#pOrder').focus(); return; }
+    const date = L.cycleDate(settings(), p.year, p.cycle);
+    if (!(await confirmBox('تأكيد الترقية الجماعية', `سيتم ترقية ${list.length} منتسب بتاريخ ${L.fmtDate(date)} بموجب الأمر رقم ${p.orderNo}.\nكل منتسب يُرقّى إلى الرتبة التالية لرتبته الحالية.`, 'ترقية', 'green'))) return;
+    for (const { m, info } of list) (m.promotions = m.promotions || []).push({ rank: info.next, no: p.orderNo, date, batch: true });
+    if (await persist()) {
+      toast(`تمت ترقية ${list.length} منتسب بنجاح ★`, 'ok');
+      p.selected.clear(); p._touched = false; p.orderNo = '';
+      viewPromotions();
+    }
+  }
+  async function promoExport(kind) {
+    const p = S.promo;
+    const list = promoList();
+    if (!list.length) return toast('لا يوجد مستحقين للتصدير', 'err');
+    const title = `قائمة المستحقين للترقية — وجبة ${p.cycle === 'jan' ? 'كانون' : 'تموز'} ${L.fmtDate(L.cycleDate(settings(), p.year, p.cycle))}`;
+    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'الترقية إلى', 'تاريخ آخر رتبة', 'تاريخ الاستحقاق', 'ملاحظة'];
+    const rows = list.map(({ m, info }, i) => [i + 1, m.statNo, m.name, info.current, info.next, L.fmtDate(info.from), L.fmtDate(info.due), info.delay ? `مؤخر ${info.delay} شهر` : '']);
+    const base = nameSafe(`مستحقين ${p.cycle === 'jan' ? 'كانون' : 'تموز'} ${p.year}`);
+    try {
+      let r;
+      if (kind === 'excel') r = await api.exportExcel([{ name: 'المستحقين', title, headers, rows, widths: [6, 16, 34, 14, 14, 15, 15, 18] }], base + '.xlsx');
+      const html = PrintT.listHtml(title, headers, rows, settings(), S.logo, [5, 13, 30, 11, 11, 10, 10, 10]);
+      if (kind === 'print') r = await api.printHtml(html);
+      if (kind === 'pdf') r = await api.exportPdf(html, base + '.pdf');
+      if (r && kind !== 'print') toast('تم الحفظ: ' + r, 'ok');
+    } catch (err) { toast('خطأ: ' + err.message, 'err'); }
+  }
+
+  /* ============ التصدير ============ */
+  const expState = { rank: '', status: '' };
+  function viewExports() {
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>التصدير <span>والطباعة</span></h2>
+        <div class="toolbar"><select id="eRank">${rankOptions(expState.rank, 'كل الرتب')}</select>
+          <select id="eStatus"><option value="">كل الحالات</option>${L.STATUSES.map((s) => `<option ${s === expState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+          <span class="chip gold" id="eCount"></span></div></div>
+      <div class="export-grid">
+        <div class="export-tile" data-x="excel"><span class="ic">📊</span><b>Excel</b><span>كل المعلومات — صف لكل منتسب</span></div>
+        <div class="export-tile" data-x="word"><span class="ic">📄</span><b>Word</b><span>استمارة لكل منتسب بصفحة مستقلة</span></div>
+        <div class="export-tile" data-x="pdf"><span class="ic">📕</span><b>PDF</b><span>كل الاستمارات بملف واحد</span></div>
+        <div class="export-tile" data-x="print"><span class="ic">🖨</span><b>طباعة</b><span>طباعة استمارات المنتسبين</span></div>
+      </div>
+      <div class="card mt"><h3>طباعة أو تصدير منتسب واحد</h3>
+        <div class="muted">من صفحة «المنتسبين» استخدم الأزرار بجانب كل منتسب، أو من داخل استمارته.</div></div>`;
+    const list = () => members().filter((m) => (!expState.rank || L.currentRank(m, settings()) === expState.rank) && (!expState.status || (m.status || L.STATUSES[0]) === expState.status));
+    const upd = () => { $('#eCount').textContent = `${list().length} منتسب`; };
+    $('#eRank').onchange = (ev) => { expState.rank = ev.target.value; upd(); };
+    $('#eStatus').onchange = (ev) => { expState.status = ev.target.value; upd(); };
+    upd();
+    $$('[data-x]').forEach((t) => (t.onclick = () => {
+      const l = list().slice().sort((a, b) => L.rankIndex(settings(), L.currentRank(b, settings())) - L.rankIndex(settings(), L.currentRank(a, settings())));
+      exportMembers(t.dataset.x, l, expState.rank ? `منتسبين ${expState.rank}` : 'جميع المنتسبين');
+    }));
+  }
+
+  /* ============ الإعدادات ============ */
+  function viewSettings() {
+    const st = settings();
+    const ranks = st.ranks.map((r) => ({ ...r }));
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>الإعدادات <span>والتحكم</span></h2></div>
+      <div class="grid g2">
+        <div class="card"><h3>تغيير كلمة السر</h3>
+          <div class="grid"><label class="f">كلمة السر الحالية<input type="password" id="pwOld"></label>
+          <label class="f">كلمة السر الجديدة<input type="password" id="pwNew"></label>
+          <label class="f">تأكيد كلمة السر الجديدة<input type="password" id="pwNew2"></label>
+          <button class="btn pink" id="pwSave">تغيير كلمة السر</button></div></div>
+        <div class="card"><h3>الجهة والوجبات</h3>
+          <div class="grid"><label class="f">التشكيل الأعلى<input id="sOrg1" value="${e(st.org1)}"></label>
+          <label class="f">القسم<input id="sOrg2" value="${e(st.org2)}"></label>
+          <div class="grid g2"><label class="f">يوم وجبة كانون<input class="num" id="sJan" value="${st.cycles.janDay}"></label>
+          <label class="f">يوم وجبة تموز<input class="num" id="sJul" value="${st.cycles.julDay}"></label></div>
+          <div class="grid g2"><label class="f">الفرز: «فما فوق» يبدأ من رتبة<select id="sSplit">${rankOptions(st.groupSplitRank)}</select></label>
+          <label class="f">القفل التلقائي (دقائق، 0 = بدون)<input class="num" id="sLock" value="${st.autoLockMinutes}"></label></div></div></div>
+      </div>
+      <div class="card"><h3>تسلسل الرتب ومدد الترقية <span class="act"><button class="btn sm pink" id="rAdd">＋ إضافة رتبة</button></span></h3>
+        <div class="muted" style="font-size:13px;margin:-6px 0 12px">المدة = عدد السنين المطلوبة بالرتبة السابقة للوصول إلى هذه الرتبة</div>
+        <div id="rankRows"></div></div>
+      <div class="card"><h3>البيانات والنسخ الاحتياطي</h3>
+        <div class="muted" style="margin-bottom:8px">مكان حفظ البيانات (احتفظ بهذا المجلد مع البرنامج على الفلاشة):</div>
+        <div class="path" id="dataPath">…</div>
+        <div class="flex mt"><button class="btn" id="openData">📂 فتح المجلد</button><button class="btn gold" id="bkExp">💾 أخذ نسخة احتياطية</button><button class="btn danger" id="bkImp">♻ استرجاع نسخة</button></div>
+        <div class="muted mt" style="font-size:12.5px">يتم أيضاً حفظ نسخة تلقائية يومية داخل مجلد backups (آخر 14 يوم).</div></div>
+      <div class="form-actions"><button class="btn pink" id="sSave">✔ حفظ الإعدادات</button></div>`;
+    api.dataPath().then((p) => { $('#dataPath').textContent = p; });
+    const drawRanks = () => {
+      $('#rankRows').innerHTML = ranks.map((r, i) => `<div class="rank-row"><div class="rowline" style="padding:0;border:0;background:none"><div class="idx">${i + 1}</div></div>
+        <input data-rn="${i}" value="${e(r.name)}" placeholder="اسم الرتبة">
+        <input class="num" data-ry="${i}" value="${i === 0 ? '' : r.years}" ${i === 0 ? 'disabled placeholder="رتبة البداية"' : 'placeholder="سنين"'}>
+        <div class="flex"><button class="btn sm icon" data-up="${i}" ${i === 0 ? 'disabled' : ''}>▲</button><button class="btn sm icon" data-dn="${i}" ${i === ranks.length - 1 ? 'disabled' : ''}>▼</button><button class="btn sm icon danger" data-rd="${i}">✕</button></div></div>`).join('');
+      $$('[data-rn]').forEach((x) => (x.oninput = () => { ranks[+x.dataset.rn].name = x.value.trim(); }));
+      $$('[data-ry]').forEach((x) => (x.oninput = () => { x.value = L.onlyDigits(x.value); ranks[+x.dataset.ry].years = +x.value || 0; }));
+      $$('[data-up]').forEach((b) => (b.onclick = () => { const i = +b.dataset.up; [ranks[i - 1], ranks[i]] = [ranks[i], ranks[i - 1]]; drawRanks(); }));
+      $$('[data-dn]').forEach((b) => (b.onclick = () => { const i = +b.dataset.dn; [ranks[i + 1], ranks[i]] = [ranks[i], ranks[i + 1]]; drawRanks(); }));
+      $$('[data-rd]').forEach((b) => (b.onclick = () => { if (ranks.length > 2) { ranks.splice(+b.dataset.rd, 1); drawRanks(); } }));
+    };
+    drawRanks();
+    $('#rAdd').onclick = () => { ranks.push({ name: '', years: 3 }); drawRanks(); $$('[data-rn]').pop().focus(); };
+    $$('#view input.num').forEach((x) => x.addEventListener('input', () => { x.value = L.onlyDigits(x.value); }));
+    $('#pwSave').onclick = async () => {
+      const n1 = L.toWesternDigits($('#pwNew').value), n2 = L.toWesternDigits($('#pwNew2').value);
+      if (n1 !== n2) return toast('كلمتا السر الجديدتان غير متطابقتين', 'err');
+      const r = await api.changePassword(L.toWesternDigits($('#pwOld').value), n1);
+      if (!r.ok) return toast(r.msg, 'err');
+      toast('تم تغيير كلمة السر ✔', 'ok'); $$('#pwOld,#pwNew,#pwNew2').forEach((x) => { x.value = ''; });
+    };
+    $('#openData').onclick = () => api.openDataFolder();
+    $('#bkExp').onclick = async () => { const f = await api.backupExport(); if (f) toast('تم حفظ النسخة الاحتياطية: ' + f, 'ok'); };
+    $('#bkImp').onclick = async () => {
+      if (!(await confirmBox('استرجاع نسخة احتياطية', 'سيتم استبدال كل البيانات الحالية بالنسخة المختارة.\n(تُحفظ نسخة من البيانات الحالية تلقائياً قبل الاسترجاع)', 'متابعة', 'danger'))) return;
+      try {
+        const d = await api.backupImport();
+        if (!d) return;
+        d.settings = { ...L.DEFAULT_SETTINGS, ...(d.settings || {}) };
+        S.data = d; S.photoCache = {}; applyOrg();
+        toast(`تم الاسترجاع — ${d.members.length} منتسب`, 'ok'); go('dashboard');
+      } catch (err) { toast(err.message, 'err'); }
+    };
+    $('#sSave').onclick = async () => {
+      const names = ranks.map((r) => r.name);
+      if (names.some((n) => !n)) return toast('اسم الرتبة لا يمكن أن يكون فارغاً', 'err');
+      if (new Set(names).size !== names.length) return toast('يوجد اسم رتبة مكرر', 'err');
+      const jan = +$('#sJan').value, jul = +$('#sJul').value;
+      if (!(jan >= 1 && jan <= 31 && jul >= 1 && jul <= 31)) return toast('يوم الوجبة يجب أن يكون بين 1 و 31', 'err');
+      Object.assign(st, {
+        ranks: ranks.map((r, i) => ({ name: r.name, years: i === 0 ? 0 : (+r.years || 0) })),
+        cycles: { janDay: jan, julDay: jul }, org1: $('#sOrg1').value.trim() || L.DEFAULT_SETTINGS.org1,
+        org2: $('#sOrg2').value.trim() || L.DEFAULT_SETTINGS.org2, groupSplitRank: $('#sSplit').value, autoLockMinutes: +$('#sLock').value || 0,
+      });
+      if (await persist()) { applyOrg(); resetLockTimer(); S.promo = null; toast('تم حفظ الإعدادات ✔', 'ok'); viewSettings(); }
+    };
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.ctrlKey && ev.key.toLowerCase() === 's' && S.view === 'form') { ev.preventDefault(); saveDraft(false); }
+  });
+})();

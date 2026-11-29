@@ -1,0 +1,31 @@
+{
+  "name": "nisr",
+  "productName": "NISR",
+  "version": "1.0.0",
+  "description": "منظومة نسر لشؤون المنتسبين — مديرية أمن الأفراد / قسم أمن أفراد بغداد الكرخ",
+  "main": "main.js",
+  "author": "مهند سات لنك",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/logic.test.js",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "docx": "^9.5.1"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "iq.nisr.personnel",
+    "productName": "NISR",
+    "copyright": "تطوير مهند سات لنك",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "src/**/*", "renderer/**/*", "assets/**/*", "package.json"],
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "portable": { "artifactName": "NISR-${version}-Portable.exe" }
+  }
+}

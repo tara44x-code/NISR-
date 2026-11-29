@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'" />
+  <title>نسر — منظومة شؤون المنتسبين</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- شاشة الدخول -->
+  <section id="login">
+    <form class="login-card" id="loginForm" autocomplete="off">
+      <img class="login-logo" src="logo.png" alt="" />
+      <h1>نِسر</h1>
+      <div class="sub">منظومة شؤون المنتسبين</div>
+      <div class="org" id="loginOrg">مديرية أمن الأفراد — قسم أمن أفراد بغداد الكرخ</div>
+      <div class="pw-wrap"><input type="password" id="pw" placeholder="••••" autofocus /></div>
+      <button class="btn primary login-btn" type="submit">دخول</button>
+      <div class="login-err" id="loginErr"></div>
+      <div class="dev">تصميم وتطوير <b>مهند سات لنك</b></div>
+    </form>
+  </section>
+
+  <!-- البرنامج -->
+  <div id="app" class="hidden">
+    <aside>
+      <div class="brand">
+        <img src="logo.png" alt="" />
+        <div><div class="t1">نِسر</div><div class="t2">منظومة شؤون المنتسبين</div></div>
+      </div>
+      <div class="nav" data-view="dashboard"><span class="ic">◈</span>الرئيسية</div>
+      <div class="nav" data-view="members"><span class="ic">☰</span>المنتسبين</div>
+      <div class="nav" data-view="new"><span class="ic">＋</span>إضافة منتسب</div>
+      <div class="nav" data-view="promotions"><span class="ic">★</span>الترقيات والفرز</div>
+      <div class="nav" data-view="exports"><span class="ic">⇩</span>التصدير والطباعة</div>
+      <div class="spacer"></div>
+      <div class="nav settings" data-view="settings"><span class="ic">⚙</span>الإعدادات</div>
+      <div class="nav lock" id="lockBtn"><span class="ic">🔒</span>قفل البرنامج</div>
+      <div class="side-dev">تصميم وتطوير<b>مهند سات لنك</b></div>
+    </aside>
+    <main>
+      <header class="top">
+        <div class="org-block">
+          <img src="logo.png" alt="" />
+          <div><div class="o1" id="org1"></div><div class="o2" id="org2"></div></div>
+        </div>
+        <div class="clock"><div class="tm" id="clockTm"></div><div class="dt" id="clockDt"></div></div>
+      </header>
+      <div id="view"></div>
+    </main>
+  </div>
+
+  <div id="toasts"></div>
+  <input type="file" id="photoInput" accept="image/*" class="hidden" />
+
+  <script src="logic.js"></script>
+  <script src="print.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+name: بناء نسخة exe
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: تنزيل خط Cairo
+        shell: bash
+        run: |
+          mkdir -p renderer/fonts
+          curl -fsSL -o renderer/fonts/Cairo.ttf "https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf" || echo "تعذر تنزيل الخط، سيستخدم خط النظام"
+
+      - name: تنصيب المكتبات
+        run: npm install
+
+      - name: اختبار منطق الترقيات
+        run: npm test
+
+      - name: بناء البرنامج
+        run: npm run dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: رفع الملف
+        uses: actions/upload-artifact@v4
+        with:
+          name: NISR-Portable
+          path: dist/*.exe
+
+      - name: نشر بصفحة الإصدارات (Releases)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: نسر — الإصدار ${{ github.run_number }}
+          body: |
+            نزّل ملف NISR-...-Portable.exe وشغّله مباشرة (بدون تنصيب).
+            البيانات تنحفظ بمجلد NISR-Data بجانب البرنامج.
+            كلمة السر الافتراضية: 1234
+          make_latest: true
+          files: dist/*.exe
