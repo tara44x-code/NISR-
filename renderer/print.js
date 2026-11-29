@@ -20,7 +20,7 @@
   .sec th.s { background: #1F3864; color: #fff; font-size: 13.5px; padding: 5px; }
   .lab, thead th:not(.s) { background: #D9E1F2; font-weight: 800; }
   .photo { width: 32mm; padding: 2px; }
-  .photo img { width: 30mm; height: 38mm; object-fit: cover; display: block; margin: auto; }
+  .photo img { width: 30mm; height: 38mm; object-fit: contain; display: block; margin: auto; }
   .photo .ph { width: 30mm; height: 38mm; display: grid; place-items: center; color: #aaa; margin: auto; border: 1px dashed #bbb; }
   .foot { position: absolute; bottom: 7mm; left: 13mm; right: 13mm; display: flex; justify-content: space-between; font-size: 10px; color: #777; border-top: 1px solid #ccc; padding-top: 3px; }
   .sig { display: flex; justify-content: space-between; margin-top: 18px; font-size: 13px; font-weight: 700; padding: 0 10mm; }

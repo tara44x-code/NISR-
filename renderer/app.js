@@ -38,8 +38,14 @@
     try { await api.saveData(S.data); return true; }
     catch (err) { toast('تعذر الحفظ: ' + err.message, 'err'); return false; }
   }
+  /* ملف الصورة محفوظ باسم المنتسب: «الاسم - الرقم الإحصائي.jpg» */
+  const photoKey = (m) => m.photoFile || m.id;
+  const photoFileName = (m) => `${String(m.name || '').replace(/[\\/:*?"<>|]/g, '').trim()} - ${m.statNo}`;
   async function photoOf(id) {
-    if (!(id in S.photoCache)) S.photoCache[id] = await api.getPhoto(id);
+    if (!(id in S.photoCache)) {
+      const m = members().find((x) => x.id === id);
+      S.photoCache[id] = m ? await api.getPhoto(photoKey(m)) : null;
+    }
     return S.photoCache[id];
   }
   async function withPhotos(list) {
@@ -47,8 +53,15 @@
     for (const m of list) out.push({ ...m, photoData: await photoOf(m.id) });
     return out;
   }
-  const rankOptions = (sel, withEmpty = '') => (withEmpty ? `<option value="">${withEmpty}</option>` : '') +
-    settings().ranks.map((r) => `<option ${r.name === sel ? 'selected' : ''}>${e(r.name)}</option>`).join('');
+  const rankOptions = (sel, withEmpty = '', list) => {
+    const ranks = list || settings().ranks;
+    const opt = (r) => `<option ${r.name === sel ? 'selected' : ''}>${e(r.name)}</option>`;
+    return (withEmpty ? `<option value="">${withEmpty}</option>` : '') + Object.entries(L.GROUPS).map(([g, label]) => {
+      const rs = ranks.filter((r) => L.groupOf(r) === g);
+      return rs.length ? `<optgroup label="${label}">${rs.map(opt).join('')}</optgroup>` : '';
+    }).join('');
+  };
+  const statusChip = (st) => (st === L.STATUSES[0] ? 'green' : st === 'شهيد' ? 'gold' : ['مطرود', 'هارب من الخدمة', 'مفصول'].includes(st) ? 'red' : 'pink');
   const nameSafe = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim();
 
   /* ============ الدخول والقفل ============ */
@@ -76,8 +89,7 @@
       return;
     }
     const d = await api.loadData();
-    d.settings = { ...L.DEFAULT_SETTINGS, ...(d.settings || {}) };
-    d.settings.cycles = { ...L.DEFAULT_SETTINGS.cycles, ...(d.settings.cycles || {}) };
+    d.settings = L.normalizeSettings(d.settings);
     d.members = d.members || [];
     S.data = d;
     S.logo = S.logo || await api.logoData();
@@ -131,7 +143,7 @@
     const active = ms.filter(L.isActive);
     const up = L.upcomingCycle(settings());
     const elig = L.eligibleList(ms, settings(), up.year, up.cycle, 'all');
-    const counts = settings().ranks.map((r) => ({ r: r.name, n: active.filter((m) => L.currentRank(m, settings()) === r.name).length }));
+    const counts = settings().ranks.map((r) => ({ r: r.name, n: active.filter((m) => L.currentRank(m, settings()) === r.name).length })).filter((c) => c.n > 0);
     const max = Math.max(1, ...counts.map((c) => c.n));
     const noPhoto = ms.filter((m) => !m.hasPhoto).length;
     $('#view').innerHTML = `
@@ -146,7 +158,7 @@
       </div>
       <div class="grid g2">
         <div class="card"><h3>توزيع المنتسبين حسب الرتبة</h3><div class="bars">
-          ${counts.map((c) => `<div class="bar"><span>${e(c.r)}</span><div class="track"><div class="fill" style="width:0" data-w="${(c.n / max) * 100}"></div></div><span class="v">${c.n}</span></div>`).join('')}
+          ${counts.length ? '' : '<div class="empty">لا يوجد منتسبين بعد</div>'}${counts.map((c) => `<div class="bar"><span>${e(c.r)}</span><div class="track"><div class="fill" style="width:0" data-w="${(c.n / max) * 100}"></div></div><span class="v">${c.n}</span></div>`).join('')}
         </div></div>
         <div class="card"><h3>المستحقين بالوجبة القادمة</h3>
           ${elig.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>الاسم</th><th>الرتبة</th><th>إلى</th><th>الاستحقاق</th></tr></thead><tbody>
@@ -202,7 +214,7 @@
           <td>${info.next ? `<span class="chip gold">${e(info.next)}</span>` : '<span class="chip green">آخر رتبة</span>'}</td>
           <td>${info.due ? L.fmtDate(info.due) : '—'}${info.delay ? ` <span class="chip red">+${info.delay} شهر</span>` : ''}${info.qadam ? ' <span class="chip green">قدم</span>' : ''}</td>
           <td style="font-size:12.5px">${(() => { const sv = L.serviceInfo(m); return sv.actual ? L.fmtYMD(sv.actual) : '—'; })()}</td>
-          <td><span class="chip ${st === L.STATUSES[0] ? 'green' : 'pink'}">${e(st)}</span></td>
+          <td><span class="chip ${statusChip(st)}">${e(st)}</span></td>
           <td><div class="row-actions">
             <button class="btn sm icon" title="طباعة" data-act="print" data-id="${m.id}">🖨</button>
             <button class="btn sm icon" title="PDF" data-act="pdf" data-id="${m.id}">PDF</button>
@@ -222,7 +234,7 @@
     if (act === 'del') {
       if (!(await confirmBox('حذف منتسب', `هل أنت متأكد من حذف «${m.name}» نهائياً؟\nلا يمكن التراجع عن الحذف.`, 'حذف', 'danger'))) return;
       S.data.members = members().filter((x) => x.id !== id);
-      await api.deletePhoto(id); delete S.photoCache[id];
+      await api.deletePhoto(photoKey(m)); delete S.photoCache[id];
       await persist(); toast('تم الحذف', 'ok'); renderList(); return;
     }
     await exportMembers(act, [m], m.name);
@@ -320,7 +332,7 @@
     bindInputs($('#view'));
     $$('[data-add]').forEach((b) => (b.onclick = () => {
       const k = b.dataset.add;
-      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', years: '', months: '', days: '', orderNo: '', date: '' } }[k];
+      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', applyTo: L.nextPromotion(d, settings()).next || 'service', years: '', months: '', days: '', orderNo: '', date: '' } }[k];
       (d[k] = d[k] || []).push(blank); S.dirty = true; renderRows(k);
       const last = $(`#rows-${k} .rowline:last-child input, #rows-${k} .rowline:last-child select`); if (last) last.focus();
     }));
@@ -358,10 +370,11 @@
     if (!f || !S.draft) return;
     const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const W = 360, H = 450, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    // احتواء تلقائي: الصورة كاملة بدون قص، بأقصى حجم 600×750
+    const s = Math.min(1, 600 / img.width, 750 / img.height);
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
     S.draft._photo = c.toDataURL('image/jpeg', 0.88); S.dirty = true;
     showPhoto();
   });
@@ -371,7 +384,7 @@
     promotions: { cls: 'r-pro', fields: [['rank', 'الرتبة', 'rank'], ['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الترقية', 'date']] },
     directorates: { cls: 'r-dir', fields: [['name', 'اسم المديرية', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'التاريخ', 'date'], ['releaseDate', 'تاريخ الانفكاك', 'date']] },
     penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة *', 'date']] },
-    qadam: { cls: 'r-qad', fields: [['reason', 'سبب القدم', ''], ['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['orderNo', 'رقم الأمر', 'num'], ['date', 'تاريخ المنح *', 'date']] },
+    qadam: { cls: 'r-qad', fields: [['reason', 'سبب القدم', ''], ['applyTo', 'يُحتسب للترقية إلى', 'applyTo'], ['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['orderNo', 'رقم الأمر', 'num'], ['date', 'تاريخ المنح *', 'date']] },
   };
   function renderRows(k) {
     const box = $(`#rows-${k}`);
@@ -381,6 +394,10 @@
     box.innerHTML = list.map((row, i) => `<div class="rowline ${def.cls}"><div class="idx">${i + 1}</div>
       ${def.fields.map(([f, lab, type]) => {
         const locked = k === 'promotions' && f !== 'rank' && !row.rank;
+        if (type === 'applyTo') {
+          const cur = row.applyTo || '';
+          return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${cur ? '' : '<option value="" selected>الترقية القادمة</option>'}${rankOptions(cur, '', L.promotableRanks(settings()))}<option value="service" ${cur === 'service' ? 'selected' : ''}>للخدمة فقط (لا يغير الترقية)</option></select></label>`;
+        }
         if (type === 'rank') return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${rankOptions(row.rank, '— اختر الرتبة —')}</select></label>`;
         const val = type === 'date' ? L.fmtDate(row[f]) : row[f];
         return `<label class="f">${lab}<input class="${type}" data-l="${k}" data-i="${i}" data-k="${f}" value="${e(val)}" ${type === 'date' ? 'placeholder="يوم/شهر/سنة"' : ''} ${locked ? 'disabled title="اختر الرتبة أولاً"' : ''}></label>`;
@@ -427,7 +444,7 @@
           setVal(el, el.value);
           if (el.dataset.l === 'promotions' && el.dataset.k === 'rank') { renderRows('promotions'); }
           if (el.dataset.a === 'type') { const b = $('[data-a="building"]'); b.disabled = el.value === 'دار'; if (b.disabled) { b.value = ''; S.draft.address.building = ''; } }
-          if (el.dataset.b === 'startRank' || el.dataset.l === 'promotions') updateNext();
+          if (el.dataset.b === 'startRank' || el.dataset.l === 'promotions' || el.dataset.l === 'qadam') updateNext();
         });
       }
     });
@@ -467,11 +484,17 @@
     d.directorates = clean(d.directorates, ['name', 'bookNo', 'date', 'releaseDate']);
     d.penalties = clean(d.penalties, ['desc', 'months']);
     d.qadam = clean(d.qadam, ['years', 'months', 'days']);
+    const nx = L.nextPromotion(d, settings()).next;
+    d.qadam.forEach((q) => { if (!q.applyTo) q.applyTo = nx || 'service'; });
     if (d.penalties.some((x) => !x.date) || d.qadam.some((x) => !x.date)) { toast('أدخل تاريخ العقوبة / تاريخ منح القدم لكل سطر', 'err'); return; }
+    const wanted = photoFileName(d);
     if (d._photo !== undefined) {
-      if (d._photo) { await api.savePhoto(d.id, d._photo); d.hasPhoto = true; }
-      else { await api.deletePhoto(d.id); d.hasPhoto = false; }
+      if (d.hasPhoto) await api.deletePhoto(photoKey(d));
+      if (d._photo) { await api.savePhoto(wanted, d._photo); d.photoFile = wanted; d.hasPhoto = true; }
+      else { d.photoFile = null; d.hasPhoto = false; }
       S.photoCache[d.id] = d._photo;
+    } else if (d.hasPhoto && photoKey(d) !== wanted) {
+      await api.renamePhoto(photoKey(d), wanted); d.photoFile = wanted;
     }
     const { _photo, ...rec } = d;
     rec.updatedAt = new Date().toISOString();
@@ -491,7 +514,7 @@
     const st = settings();
     const split = st.groupSplitRank;
     const idx = L.rankIndex(st, split);
-    const lowNames = st.ranks.slice(1, Math.max(1, idx)).map((r) => r.name).join(' و ');
+    const lowNames = L.promotableRanks(st).filter((r) => L.groupOf(r) === 'nco' && L.rankIndex(st, r.name) < idx).map((r) => r.name).join(' و ');
     $('#view').innerHTML = `
       <div class="view-title"><h2>الترقيات <span>والفرز</span></h2></div>
       <div class="card"><h3>اختيار الوجبة</h3>
@@ -502,9 +525,11 @@
             <button data-c="jul" class="${p.cycle === 'jul' ? 'on' : ''}">تموز (${st.cycles.julDay}/7)</button></div></label>
           <label class="f" style="min-width:300px">الفئة<select id="pGroup">
             <option value="all">جميع المستحقين</option>
+            <option value="nco" ${p.group === 'nco' ? 'selected' : ''}>جميع المراتب</option>
+            <option value="officer" ${p.group === 'officer' ? 'selected' : ''}>جميع الضباط (كل 4 سنوات)</option>
             <option value="low" ${p.group === 'low' ? 'selected' : ''}>الترقية إلى ${e(lowNames || '—')}</option>
             <option value="high" ${p.group === 'high' ? 'selected' : ''}>الترقية إلى ${e(split)} فما فوق</option>
-            <optgroup label="رتبة محددة">${st.ranks.slice(1).map((r) => `<option value="${e(r.name)}" ${p.group === r.name ? 'selected' : ''}>الترقية إلى ${e(r.name)}</option>`).join('')}</optgroup>
+            ${Object.entries(L.GROUPS).map(([g, lab]) => `<optgroup label="رتبة محددة — ${lab}">${L.promotableRanks(st).filter((r) => L.groupOf(r) === g).map((r) => `<option value="${e(r.name)}" ${p.group === r.name ? 'selected' : ''}>الترقية إلى ${e(r.name)}</option>`).join('')}</optgroup>`).join('')}
           </select></label>
           <div style="align-self:flex-end" class="flex">
             <button class="btn gold" id="pExcel">Excel</button><button class="btn" id="pPrint">🖨 طباعة القائمة</button><button class="btn" id="pPdf">PDF</button>
@@ -558,7 +583,10 @@
     if (!p.orderNo) { toast('أدخل رقم أمر الترقية', 'err'); $('#pOrder').focus(); return; }
     const date = L.cycleDate(settings(), p.year, p.cycle);
     if (!(await confirmBox('تأكيد الترقية الجماعية', `سيتم ترقية ${list.length} منتسب بتاريخ ${L.fmtDate(date)} بموجب الأمر رقم ${p.orderNo}.\nكل منتسب يُرقّى إلى الرتبة التالية لرتبته الحالية.`, 'ترقية', 'green'))) return;
-    for (const { m, info } of list) (m.promotions = m.promotions || []).push({ rank: info.next, no: p.orderNo, date, batch: true });
+    for (const { m, info } of list) {
+      (m.qadam || []).forEach((q) => { if (!q.applyTo) q.applyTo = info.next; });
+      (m.promotions = m.promotions || []).push({ rank: info.next, no: p.orderNo, date, batch: true });
+    }
     if (await persist()) {
       toast(`تمت ترقية ${list.length} منتسب بنجاح ★`, 'ok');
       p.selected.clear(); p._touched = false; p.orderNo = '';
@@ -627,11 +655,11 @@
           <label class="f">القسم<input id="sOrg2" value="${e(st.org2)}"></label>
           <div class="grid g2"><label class="f">يوم وجبة كانون<input class="num" id="sJan" value="${st.cycles.janDay}"></label>
           <label class="f">يوم وجبة تموز<input class="num" id="sJul" value="${st.cycles.julDay}"></label></div>
-          <div class="grid g2"><label class="f">الفرز: «فما فوق» يبدأ من رتبة<select id="sSplit">${rankOptions(st.groupSplitRank)}</select></label>
+          <div class="grid g2"><label class="f">الفرز: «فما فوق» يبدأ من رتبة<select id="sSplit">${rankOptions(st.groupSplitRank, '', st.ranks.filter((r) => L.groupOf(r) === 'nco'))}</select></label>
           <label class="f">القفل التلقائي (دقائق، 0 = بدون)<input class="num" id="sLock" value="${st.autoLockMinutes}"></label></div></div></div>
       </div>
       <div class="card"><h3>تسلسل الرتب ومدد الترقية <span class="act"><button class="btn sm pink" id="rAdd">＋ إضافة رتبة</button></span></h3>
-        <div class="muted" style="font-size:13px;margin:-6px 0 12px">المدة = عدد السنين المطلوبة بالرتبة السابقة للوصول إلى هذه الرتبة</div>
+        <div class="muted" style="font-size:13px;margin:-6px 0 12px">المدة = عدد السنين المطلوبة بالرتبة السابقة للوصول إلى هذه الرتبة. الترقية تكون ضمن نفس الفئة فقط (المراتب أو الضباط)</div>
         <div id="rankRows"></div></div>
       <div class="card"><h3>البيانات والنسخ الاحتياطي</h3>
         <div class="muted" style="margin-bottom:8px">مكان حفظ البيانات (احتفظ بهذا المجلد مع البرنامج على الفلاشة):</div>
@@ -642,19 +670,22 @@
         <div class="muted mt" style="font-size:12.5px">يتم أيضاً حفظ نسخة تلقائية يومية داخل مجلد backups (آخر 14 يوم).</div></div>
       <div class="form-actions"><button class="btn pink" id="sSave">✔ حفظ الإعدادات</button></div>`;
     api.dataInfo().then((p) => { $('#dataPath').textContent = p.dir; $('#mirrorPath').textContent = p.mirror; });
+    const isFirst = (i) => i === 0 || L.groupOf(ranks[i - 1]) !== L.groupOf(ranks[i]);
     const drawRanks = () => {
-      $('#rankRows').innerHTML = ranks.map((r, i) => `<div class="rank-row"><div class="rowline" style="padding:0;border:0;background:none"><div class="idx">${i + 1}</div></div>
+      $('#rankRows').innerHTML = ranks.map((r, i) => `<div class="rank-row"><div class="idx" style="font-size:13px">${i + 1}</div>
         <input data-rn="${i}" value="${e(r.name)}" placeholder="اسم الرتبة">
-        <input class="num" data-ry="${i}" value="${i === 0 ? '' : r.years}" ${i === 0 ? 'disabled placeholder="رتبة البداية"' : 'placeholder="سنين"'}>
+        <select data-rg="${i}">${Object.entries(L.GROUPS).map(([g, lab]) => `<option value="${g}" ${L.groupOf(r) === g ? 'selected' : ''}>${lab}</option>`).join('')}</select>
+        <input class="num" data-ry="${i}" value="${isFirst(i) ? '' : r.years}" ${isFirst(i) ? 'disabled placeholder="أول رتبة بالفئة"' : 'placeholder="سنين"'}>
         <div class="flex"><button class="btn sm icon" data-up="${i}" ${i === 0 ? 'disabled' : ''}>▲</button><button class="btn sm icon" data-dn="${i}" ${i === ranks.length - 1 ? 'disabled' : ''}>▼</button><button class="btn sm icon danger" data-rd="${i}">✕</button></div></div>`).join('');
       $$('[data-rn]').forEach((x) => (x.oninput = () => { ranks[+x.dataset.rn].name = x.value.trim(); }));
+      $$('[data-rg]').forEach((x) => (x.onchange = () => { ranks[+x.dataset.rg].group = x.value; drawRanks(); }));
       $$('[data-ry]').forEach((x) => (x.oninput = () => { x.value = L.onlyDigits(x.value); ranks[+x.dataset.ry].years = +x.value || 0; }));
       $$('[data-up]').forEach((b) => (b.onclick = () => { const i = +b.dataset.up; [ranks[i - 1], ranks[i]] = [ranks[i], ranks[i - 1]]; drawRanks(); }));
       $$('[data-dn]').forEach((b) => (b.onclick = () => { const i = +b.dataset.dn; [ranks[i + 1], ranks[i]] = [ranks[i], ranks[i + 1]]; drawRanks(); }));
       $$('[data-rd]').forEach((b) => (b.onclick = () => { if (ranks.length > 2) { ranks.splice(+b.dataset.rd, 1); drawRanks(); } }));
     };
     drawRanks();
-    $('#rAdd').onclick = () => { ranks.push({ name: '', years: 3 }); drawRanks(); $$('[data-rn]').pop().focus(); };
+    $('#rAdd').onclick = () => { const lg = L.groupOf(ranks[ranks.length - 1]); ranks.push({ name: '', years: lg === 'officer' ? 4 : 3, group: lg }); drawRanks(); $$('[data-rn]').pop().focus(); };
     $$('#view input.num').forEach((x) => x.addEventListener('input', () => { x.value = L.onlyDigits(x.value); }));
     $('#pwSave').onclick = async () => {
       const n1 = L.toWesternDigits($('#pwNew').value), n2 = L.toWesternDigits($('#pwNew2').value);
@@ -671,7 +702,7 @@
       try {
         const d = await api.backupImport();
         if (!d) return;
-        d.settings = { ...L.DEFAULT_SETTINGS, ...(d.settings || {}) };
+        d.settings = L.normalizeSettings(d.settings);
         S.data = d; S.photoCache = {}; applyOrg();
         toast(`تم الاسترجاع — ${d.members.length} منتسب`, 'ok'); go('dashboard');
       } catch (err) { toast(err.message, 'err'); }
@@ -683,7 +714,7 @@
       const jan = +$('#sJan').value, jul = +$('#sJul').value;
       if (!(jan >= 1 && jan <= 31 && jul >= 1 && jul <= 31)) return toast('يوم الوجبة يجب أن يكون بين 1 و 31', 'err');
       Object.assign(st, {
-        ranks: ranks.map((r, i) => ({ name: r.name, years: i === 0 ? 0 : (+r.years || 0) })),
+        ranks: ranks.map((r, i) => ({ name: r.name, group: L.groupOf(r), years: isFirst(i) ? 0 : (+r.years || 0) })),
         cycles: { janDay: jan, julDay: jul }, org1: $('#sOrg1').value.trim() || L.DEFAULT_SETTINGS.org1,
         org2: $('#sOrg2').value.trim() || L.DEFAULT_SETTINGS.org2, groupSplitRank: $('#sSplit').value, autoLockMinutes: +$('#sLock').value || 0,
       });

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   savePhoto: call('photo:save'),
   getPhoto: call('photo:get'),
   deletePhoto: call('photo:delete'),
+  renamePhoto: call('photo:rename'),
   exportExcel: call('export:excel'),
   exportWord: call('export:word'),
   exportPdf: call('export:pdf'),

@@ -41,11 +41,28 @@ function section(title, widths, headers, rows) {
   for (const r of rows) out.push(new TableRow({ children: r.map((v, i) => cell(v, widths[i])) }));
   return [table(widths, out), para('', { after: 100 })];
 }
+function imageSize(buf, type) {
+  if (type === 'png') return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  let i = 2;
+  while (i < buf.length) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const mk = buf[i + 1];
+    if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return { w: 4, h: 5 };
+}
 function dataUrlToImage(dataUrl) {
   if (!dataUrl) return null;
   const m = /^data:image\/(png|jpe?g);base64,(.+)$/.exec(dataUrl);
   if (!m) return null;
-  return { type: m[1] === 'png' ? 'png' : 'jpg', data: Buffer.from(m[2], 'base64') };
+  const type = m[1] === 'png' ? 'png' : 'jpg';
+  const data = Buffer.from(m[2], 'base64');
+  let size;
+  try { size = imageSize(data, type); } catch { size = { w: 4, h: 5 }; }
+  // احتواء داخل 104×130 بدون تشويه
+  const s = Math.min(104 / size.w, 130 / size.h);
+  return { type, data, w: Math.round(size.w * s), h: Math.round(size.h * s) };
 }
 const orDash = (rows, n) => (rows.length ? rows : [Array(n).fill('')]);
 
@@ -65,7 +82,7 @@ function memberBlocks(m, settings, logo) {
   // المعلومات الشخصية + الصورة
   const img = dataUrlToImage(m.photoData);
   const sv = L.serviceInfo(m);
-  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: 104, height: 130 } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 7 });
+  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 7 });
   const pRows = [
     ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
     ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],

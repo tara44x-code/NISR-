@@ -76,6 +76,7 @@ ipcMain.handle('data:mirrorNow', guard(() => store.writeMirror()));
 ipcMain.handle('photo:save', guard((_e, id, url) => { const r = store.savePhoto(id, url); scheduleMirror(); return r; }));
 ipcMain.handle('photo:get', guard((_e, id) => store.getPhoto(id)));
 ipcMain.handle('photo:delete', guard((_e, id) => { store.deletePhoto(id); scheduleMirror(); }));
+ipcMain.handle('photo:rename', guard((_e, a, b) => { const r = store.renamePhoto(a, b); scheduleMirror(); return r; }));
 
 async function askSave(defaultName, filters) {
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), defaultName), filters });

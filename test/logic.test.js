@@ -42,8 +42,26 @@ assert.deepStrictEqual(si.service, { y: 15, m: 0, d: 0 });
 assert.deepStrictEqual(si.actual, { y: 18, m: 0, d: 0 });
 assert.strictEqual(L.fmtYMD({ y: 18, m: 2, d: 0 }), '18 سنة و 2 شهر');
 // قدم خلال الرتبة الحالية يقدّم الاستحقاق
-const mq = { promotions: [{ rank: 'عريف', date: '2026-01-09' }], qadam: [{ years: 0, months: 6, date: '2026-05-01' }, { years: 1, date: '2020-01-01' }] };
+const mq = { promotions: [{ rank: 'عريف', date: '2026-01-09' }], qadam: [{ years: 0, months: 6, date: '2026-05-01', applyTo: 'ر.عرفاء' }, { years: 1, date: '2020-01-01', applyTo: 'عريف' }] };
 assert.strictEqual(L.nextPromotion(mq, S).due, '2028-07-09');
+// مثال المستخدم: ر.عرفاء 14/7/2026 + قدم سنتين بكانون 2027 (بدون تحديد) => 14/7/2027
+const mu = { promotions: [{ rank: 'ر.عرفاء', date: '2026-07-14' }], qadam: [{ years: 2, date: '2027-01-15' }] };
+assert.strictEqual(L.nextPromotion(mu, S).due, '2027-07-14');
+assert.strictEqual(L.eligibleList([mu], S, 2027, 'jul', 'all').length, 1);
+// قدم للخدمة فقط لا يغير الاستحقاق
+assert.strictEqual(L.nextPromotion({ ...mu, qadam: [{ years: 2, date: '2027-01-15', applyTo: 'service' }] }, S).due, '2029-07-14');
+// الضباط كل 4 سنين، ومفوض د1 لا يترقى إلى ملازم
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'نقيب', date: '2024-01-09' }] }, S).next, 'رائد');
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'نقيب', date: '2024-01-09' }] }, S).due, '2028-01-09');
+assert.strictEqual(L.nextPromotion({ startRank: 'ملازم', appointments: [{ date: '2025-07-14' }] }, S).next, 'ملازم أول');
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'مفوض د1', date: '2024-01-09' }] }, S).next, null);
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'فريق', date: '2024-01-09' }] }, S).next, null);
+const off = { promotions: [{ rank: 'نقيب', date: '2024-01-09' }] };
+assert.strictEqual(L.eligibleList([off, m2], S, 2029, 'jan', 'officer').length, 1);
+assert.strictEqual(L.eligibleList([off, m2], S, 2029, 'jan', 'high').length, 1);
+// إعدادات قديمة بدون رتب الضباط
+const ns = L.normalizeSettings({ ranks: [{ name: 'شرطي', years: 0 }, { name: 'ش.اول', years: 1 }] });
+assert.strictEqual(ns.ranks.length, 11); assert.strictEqual(ns.ranks[0].group, 'nco');
 assert.strictEqual(L.eligibleList([mq], S, 2028, 'jul', 'all').length, 1);
 assert.strictEqual(L.eligibleList([mq], S, 2028, 'jan', 'all').length, 0);
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

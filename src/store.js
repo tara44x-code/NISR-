@@ -73,7 +73,15 @@ class Store {
       while (all.length > 14) fs.unlinkSync(path.join(this.backups, all.shift()));
     }
   }
-  photoPath(id) { return path.join(this.photos, `${String(id).replace(/[^\w-]/g, '')}.jpg`); }
+  /* اسم ملف الصورة = اسم المنتسب (بدون الامتداد)؛ يحذف الرموز غير المسموحة بأسماء الملفات */
+  static safeName(s) { return path.basename(String(s || '')).replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/\.+$/, '').trim().slice(0, 120); }
+  photoPath(key) { return path.join(this.photos, `${Store.safeName(key) || 'photo'}.jpg`); }
+  renamePhoto(a, b) {
+    const pa = this.photoPath(a), pb = this.photoPath(b);
+    if (pa === pb || !fs.existsSync(pa)) return false;
+    fs.renameSync(pa, pb);
+    return true;
+  }
   savePhoto(id, dataUrl) {
     const m = /^data:image\/\w+;base64,(.+)$/.exec(dataUrl || '');
     if (!m) return false;

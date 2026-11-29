@@ -81,6 +81,9 @@
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   }
 
+  const OFFICER_RANKS = ['ملازم', 'ملازم أول', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق']
+    .map((name, i) => ({ name, years: i === 0 ? 0 : 4, group: 'officer' }));
+  const GROUPS = { nco: 'المراتب', officer: 'الضباط' };
   const DEFAULT_SETTINGS = {
     ranks: [
       { name: 'شرطي', years: 0 },
@@ -96,17 +99,37 @@
       { name: 'مفوض د3', years: 3 },
       { name: 'مفوض د2', years: 3 },
       { name: 'مفوض د1', years: 3 },
-    ],
+    ].map((r) => ({ ...r, group: 'nco' })).concat(OFFICER_RANKS),
     cycles: { janDay: 9, julDay: 14 },
     groupSplitRank: 'عريف',
     autoLockMinutes: 10,
     org1: 'مديرية أمن الأفراد',
     org2: 'قسم أمن أفراد بغداد الكرخ',
   };
-  const STATUSES = ['مستمر بالخدمة', 'منقول', 'متقاعد', 'مفصول', 'متوفى'];
+  const STATUSES = ['مستمر بالخدمة', 'منقول', 'متقاعد', 'مفصول', 'مطرود', 'هارب من الخدمة', 'شهيد', 'متوفى'];
   const GOVERNORATES = ['بغداد', 'البصرة', 'نينوى', 'أربيل', 'السليمانية', 'دهوك', 'كركوك', 'ديالى', 'الأنبار', 'صلاح الدين', 'بابل', 'كربلاء', 'النجف', 'واسط', 'القادسية', 'ميسان', 'ذي قار', 'المثنى', 'حلبجة'];
 
   function rankIndex(settings, name) { return settings.ranks.findIndex((r) => r.name === name); }
+  const groupOf = (r) => (r && r.group) || 'nco';
+  /* الرتبة التالية ضمن نفس الفئة (مراتب / ضباط) */
+  function nextRankOf(settings, name) {
+    const i = rankIndex(settings, name);
+    if (i < 0) return null;
+    const n = settings.ranks[i + 1];
+    return n && groupOf(n) === groupOf(settings.ranks[i]) ? n : null;
+  }
+  /* رتب يمكن الترقية إليها (ليست أول رتبة بفئتها) */
+  function promotableRanks(settings) {
+    return settings.ranks.filter((r, i) => i > 0 && groupOf(settings.ranks[i - 1]) === groupOf(r));
+  }
+  /* إكمال إعدادات قديمة: فئة الرتب + رتب الضباط */
+  function normalizeSettings(st) {
+    const out = { ...DEFAULT_SETTINGS, ...(st || {}) };
+    out.cycles = { ...DEFAULT_SETTINGS.cycles, ...(out.cycles || {}) };
+    out.ranks = (out.ranks || DEFAULT_SETTINGS.ranks).map((r) => ({ ...r, group: groupOf(r) }));
+    if (!out.ranks.some((r) => r.group === 'officer')) out.ranks = out.ranks.concat(OFFICER_RANKS.filter((o) => !out.ranks.some((r) => r.name === o.name)));
+    return out;
+  }
 
   function sortedPromotions(m) {
     return (m.promotions || []).filter((p) => p.rank && p.date).slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -130,11 +153,11 @@
       .filter((p) => !since || !p.date || p.date >= since)
       .reduce((s, p) => s + (parseInt(p.months, 10) || 0), 0);
   }
-  /* مجموع القدم الممنوح (اختياري) — since: يُحتسب فقط القدم الممنوح خلال الرتبة الحالية */
-  function qadamTotal(m, since) {
+  /* مجموع القدم — forRank: فقط القدم المخصص للترقية إلى هذه الرتبة (أو غير المحدد) */
+  function qadamTotal(m, forRank) {
     const t = { y: 0, m: 0, d: 0 };
     for (const q of m.qadam || []) {
-      if (since && q.date && q.date < since) continue;
+      if (forRank !== undefined && q.applyTo && q.applyTo !== forRank) continue;
       t.y += parseInt(q.years, 10) || 0; t.m += parseInt(q.months, 10) || 0; t.d += parseInt(q.days, 10) || 0;
     }
     t.m += Math.floor(t.d / 30); t.d %= 30;
@@ -157,11 +180,11 @@
     const cur = currentRank(m, settings);
     const idx = rankIndex(settings, cur);
     const from = lastRankDate(m);
-    if (idx < 0 || idx >= settings.ranks.length - 1) return { current: cur, next: null, from, due: null, delay: 0, qadam: null };
-    const next = settings.ranks[idx + 1];
+    const next = idx < 0 ? null : nextRankOf(settings, cur);
+    if (!next) return { current: cur, next: null, from, due: null, delay: 0, qadam: null };
     if (!from) return { current: cur, next: next.name, from: null, due: null, delay: 0, qadam: null };
     const delay = penaltyMonths(m, from);
-    const q = qadamTotal(m, from);
+    const q = qadamTotal(m, next.name);
     const due = addYMD(addPeriod(from, next.years, delay), -q.y, -q.m, -q.d);
     return { current: cur, next: next.name, from, due, delay, qadam: isZero(q) ? null : q };
   }
@@ -180,9 +203,12 @@
       .filter(({ info }) => info.next && info.due && info.due <= date)
       .filter(({ info }) => {
         const ni = rankIndex(settings, info.next);
+        const g = groupOf(settings.ranks[ni]);
         if (!group || group === 'all') return true;
-        if (group === 'low') return ni < split;
-        if (group === 'high') return ni >= split;
+        if (group === 'officer') return g === 'officer';
+        if (group === 'nco') return g === 'nco';
+        if (group === 'low') return g === 'nco' && ni < split;
+        if (group === 'high') return g === 'nco' && ni >= split;
         return info.next === group;
       })
       .sort((a, b) => rankIndex(settings, b.info.next) - rankIndex(settings, a.info.next) || a.info.due.localeCompare(b.info.due));
@@ -196,7 +222,7 @@
   }
 
   const api = {
-    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo,
+    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, groupOf, GROUPS, OFFICER_RANKS,
     DEFAULT_SETTINGS, STATUSES, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };

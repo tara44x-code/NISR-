@@ -171,7 +171,7 @@ table.t td { padding: 9px 10px; text-align: center; border-bottom: 1px solid rgb
 table.t tbody tr { transition: .15s; }
 table.t tbody tr:hover { background: rgba(0, 240, 255, .06); }
 table.t tbody tr.sel { background: rgba(43, 255, 154, .08); }
-.thumb { width: 38px; height: 46px; border-radius: 8px; object-fit: cover; border: 1px solid rgba(243, 201, 105, .5); background: #0b1324; display: inline-block; vertical-align: middle; }
+.thumb { width: 38px; height: 46px; border-radius: 8px; object-fit: contain; border: 1px solid rgba(243, 201, 105, .5); background: #0b1324; display: inline-block; vertical-align: middle; }
 .chip { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12.5px; font-weight: 800; border: 1px solid rgba(0, 240, 255, .4); color: var(--cyan); background: rgba(0, 240, 255, .08); white-space: nowrap; }
 .chip.gold { color: var(--gold); border-color: rgba(243, 201, 105, .5); background: rgba(243, 201, 105, .08); }
 .chip.green { color: var(--green); border-color: rgba(43, 255, 154, .5); background: rgba(43, 255, 154, .08); }
@@ -184,18 +184,18 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .personal { display: grid; grid-template-columns: 1fr 190px; gap: 20px; }
 .photo-box { width: 190px; height: 236px; border-radius: 16px; border: 2px dashed rgba(243, 201, 105, .55); display: grid; place-items: center; cursor: pointer; overflow: hidden; position: relative; background: rgba(243, 201, 105, .04); transition: .2s; }
 .photo-box:hover { box-shadow: var(--glow-gold); border-style: solid; }
-.photo-box img { width: 100%; height: 100%; object-fit: cover; }
+.photo-box img { width: 100%; height: 100%; object-fit: contain; background: rgba(255, 255, 255, .04); }
 .photo-box .ph { color: var(--gold); text-align: center; font-weight: 800; font-size: 14px; }
 .photo-box .ph .big { font-size: 46px; display: block; }
 .photo-tools { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
 .rows { display: flex; flex-direction: column; gap: 10px; }
 .rowline { display: grid; gap: 10px; align-items: end; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .02); border: 1px solid rgba(255, 255, 255, .05); animation: rise .3s both; }
-.rowline .idx { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #001018; background: linear-gradient(135deg, var(--cyan), var(--cyan2)); box-shadow: var(--glow); margin-bottom: 4px; }
+.rowline .idx, .rank-row .idx { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #001018; background: linear-gradient(135deg, var(--cyan), var(--cyan2)); box-shadow: var(--glow); margin-bottom: 4px; }
 .r-app { grid-template-columns: 34px 1fr 1fr 2fr 40px; }
 .r-pro { grid-template-columns: 34px 1.4fr 1fr 1fr 40px; }
 .r-dir { grid-template-columns: 34px 2fr 1fr 1fr 1fr 40px; }
 .r-pen { grid-template-columns: 34px 2fr 1fr 1fr 40px; }
-.r-qad { grid-template-columns: 34px 2fr .6fr .6fr .6fr 1fr 1fr 40px; }
+.r-qad { grid-template-columns: 34px 1.5fr 1.4fr .5fr .5fr .5fr .8fr 1fr 40px; }
 .form-actions { position: sticky; bottom: -60px; display: flex; gap: 10px; justify-content: flex-start; padding: 16px; margin: 0 -10px; background: linear-gradient(0deg, rgba(4, 6, 12, .98), rgba(4, 6, 12, .7)); backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-radius: 14px; z-index: 5; flex-wrap: wrap; }
 .next-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
 
@@ -211,7 +211,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .settings-view .card { border-color: rgba(255, 43, 214, .28); }
 .settings-view .card h3::before { background: linear-gradient(var(--pink), var(--gold)); box-shadow: var(--glow-pink); }
 .settings-view h2 span { color: var(--pink) !important; text-shadow: var(--glow-pink) !important; }
-.rank-row { display: grid; grid-template-columns: 34px 1.6fr 1fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
+.rank-row { display: grid; grid-template-columns: 34px 1.6fr 1fr 1fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
 .path { direction: ltr; text-align: left; font-family: Consolas, monospace; font-size: 12.5px; color: var(--cyan); background: rgba(0, 0, 0, .4); padding: 8px 12px; border-radius: 8px; word-break: break-all; }
 
 /* نوافذ وتنبيهات */
