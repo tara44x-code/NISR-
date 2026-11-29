@@ -32,4 +32,18 @@ assert.strictEqual(L.eligibleList([m3], S, 2030, 'jul', 'all').length, 1);
 const last = { promotions: [{ rank: 'مفوض د1', date: '2020-01-01' }] };
 assert.strictEqual(L.nextPromotion(last, S).next, null);
 assert.strictEqual(L.eligibleList([{ ...m2, status: 'متقاعد' }], S, 2029, 'jan', 'all').length, 0);
+// القدم والخدمة
+assert.deepStrictEqual(L.diffYMD('2010-03-15', '2025-03-14'), { y: 14, m: 11, d: 27 });
+assert.deepStrictEqual(L.diffYMD('2010-03-15', '2025-03-15'), { y: 15, m: 0, d: 0 });
+assert.strictEqual(L.addYMD('2025-03-10', 0, 0, -15), '2025-02-23');
+const sv = { appointments: [{ date: '2010-03-15' }], qadam: [{ years: 3, date: '2012-01-01' }] };
+const si = L.serviceInfo(sv, '2025-03-15');
+assert.deepStrictEqual(si.service, { y: 15, m: 0, d: 0 });
+assert.deepStrictEqual(si.actual, { y: 18, m: 0, d: 0 });
+assert.strictEqual(L.fmtYMD({ y: 18, m: 2, d: 0 }), '18 سنة و 2 شهر');
+// قدم خلال الرتبة الحالية يقدّم الاستحقاق
+const mq = { promotions: [{ rank: 'عريف', date: '2026-01-09' }], qadam: [{ years: 0, months: 6, date: '2026-05-01' }, { years: 1, date: '2020-01-01' }] };
+assert.strictEqual(L.nextPromotion(mq, S).due, '2028-07-09');
+assert.strictEqual(L.eligibleList([mq], S, 2028, 'jul', 'all').length, 1);
+assert.strictEqual(L.eligibleList([mq], S, 2028, 'jan', 'all').length, 0);
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

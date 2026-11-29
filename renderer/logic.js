@@ -48,6 +48,34 @@
     const last = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate();
     return `${ny}-${pad(nm + 1)}-${pad(Math.min(d, last))}`;
   }
+  /* إضافة/طرح سنين وأشهر وأيام (تقبل قيم سالبة) */
+  function addYMD(iso, y, m, d) {
+    let r = addPeriod(iso, y || 0, m || 0);
+    if (d) {
+      const [yy, mm, dd] = r.split('-').map(Number);
+      const t = new Date(Date.UTC(yy, mm - 1, dd + d));
+      r = `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+    }
+    return r;
+  }
+  /* الفرق بين تاريخين بالسنين والأشهر والأيام */
+  function diffYMD(a, b) {
+    if (!a || !b || b < a) return { y: 0, m: 0, d: 0 };
+    const [y1, m1, d1] = a.split('-').map(Number);
+    const [y2, m2, d2] = b.split('-').map(Number);
+    let y = y2 - y1, m = m2 - m1, d = d2 - d1;
+    if (d < 0) { m -= 1; d += new Date(Date.UTC(y2, m2 - 1, 0)).getUTCDate(); }
+    if (m < 0) { y -= 1; m += 12; }
+    return { y, m, d };
+  }
+  function fmtYMD(p) {
+    if (!p) return '—';
+    const parts = [];
+    if (p.y) parts.push(`${p.y} سنة`);
+    if (p.m) parts.push(`${p.m} شهر`);
+    if (p.d) parts.push(`${p.d} يوم`);
+    return parts.length ? parts.join(' و ') : '0';
+  }
   function todayISO() {
     const t = new Date();
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
@@ -102,16 +130,40 @@
       .filter((p) => !since || !p.date || p.date >= since)
       .reduce((s, p) => s + (parseInt(p.months, 10) || 0), 0);
   }
+  /* مجموع القدم الممنوح (اختياري) — since: يُحتسب فقط القدم الممنوح خلال الرتبة الحالية */
+  function qadamTotal(m, since) {
+    const t = { y: 0, m: 0, d: 0 };
+    for (const q of m.qadam || []) {
+      if (since && q.date && q.date < since) continue;
+      t.y += parseInt(q.years, 10) || 0; t.m += parseInt(q.months, 10) || 0; t.d += parseInt(q.days, 10) || 0;
+    }
+    t.m += Math.floor(t.d / 30); t.d %= 30;
+    t.y += Math.floor(t.m / 12); t.m %= 12;
+    return t;
+  }
+  const isZero = (p) => !p.y && !p.m && !p.d;
+  /* الخدمة: من تاريخ التعيين لغاية اليوم + القدم = الخدمة الفعلية */
+  function serviceInfo(m, asOf) {
+    const from = firstAppointDate(m);
+    const to = asOf || todayISO();
+    const q = qadamTotal(m);
+    if (!from) return { from: null, service: null, qadam: q, actual: null };
+    const service = diffYMD(from, to);
+    const actual = diffYMD(addYMD(from, -q.y, -q.m, -q.d), to);
+    return { from, service, qadam: q, actual };
+  }
   /* معلومات الترقية القادمة */
   function nextPromotion(m, settings) {
     const cur = currentRank(m, settings);
     const idx = rankIndex(settings, cur);
     const from = lastRankDate(m);
-    if (idx < 0 || idx >= settings.ranks.length - 1) return { current: cur, next: null, from, due: null, delay: 0 };
+    if (idx < 0 || idx >= settings.ranks.length - 1) return { current: cur, next: null, from, due: null, delay: 0, qadam: null };
     const next = settings.ranks[idx + 1];
-    if (!from) return { current: cur, next: next.name, from: null, due: null, delay: 0 };
+    if (!from) return { current: cur, next: next.name, from: null, due: null, delay: 0, qadam: null };
     const delay = penaltyMonths(m, from);
-    return { current: cur, next: next.name, from, due: addPeriod(from, next.years, delay), delay };
+    const q = qadamTotal(m, from);
+    const due = addYMD(addPeriod(from, next.years, delay), -q.y, -q.m, -q.d);
+    return { current: cur, next: next.name, from, due, delay, qadam: isZero(q) ? null : q };
   }
   function cycleDate(settings, year, cycle) {
     return cycle === 'jan' ? `${year}-01-${pad(settings.cycles.janDay)}` : `${year}-07-${pad(settings.cycles.julDay)}`;
@@ -144,7 +196,7 @@
   }
 
   const api = {
-    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, todayISO,
+    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo,
     DEFAULT_SETTINGS, STATUSES, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };

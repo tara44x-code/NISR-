@@ -4,8 +4,10 @@ const path = require('path');
 const crypto = require('crypto');
 
 class Store {
-  constructor(dir) {
+  constructor(dir, mirror) {
     this.dir = dir;
+    this.mirror = mirror; // ملف النسخة التلقائية بجانب البرنامج
+    this.restoredFrom = null;
     this.file = path.join(dir, 'nisr-data.json');
     this.photos = path.join(dir, 'photos');
     this.backups = path.join(dir, 'backups');
@@ -13,18 +15,53 @@ class Store {
   }
   static hash(pw) { return crypto.createHash('sha256').update('NISR::' + String(pw)).digest('hex'); }
 
+  readMain() {
+    const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    if (!data || !Array.isArray(data.members)) throw new Error('bad');
+    return data;
+  }
+  /* عند التشغيل: إذا ملف البيانات مفقود أو تالف، يسترجع تلقائياً من الملف اللي بجانب البرنامج أو من آخر نسخة يومية */
+  recover() {
+    let ok = false;
+    if (fs.existsSync(this.file)) { try { this.readMain(); ok = true; } catch { /* تالف */ } }
+    if (ok) return null;
+    if (fs.existsSync(this.file)) fs.copyFileSync(this.file, path.join(this.backups, `damaged-${Date.now()}.json`));
+    if (this.mirror && fs.existsSync(this.mirror)) {
+      try { this.importBackup(fs.readFileSync(this.mirror, 'utf8'), true); this.dailyBackup(); this.restoredFrom = this.mirror; return this.mirror; } catch { /* جرّب اليومية */ }
+    }
+    const daily = fs.readdirSync(this.backups).filter((f) => /^nisr-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse();
+    for (const f of daily) {
+      try {
+        const d = JSON.parse(fs.readFileSync(path.join(this.backups, f), 'utf8'));
+        if (Array.isArray(d.members)) { this.writeMain(d); this.restoredFrom = f; return f; }
+      } catch { /* التالية */ }
+    }
+    // لا توجد نسخة صالحة: الملف التالف محفوظ بمجلد backups ويبدأ البرنامج بملف جديد
+    if (fs.existsSync(this.file)) { fs.unlinkSync(this.file); this.restoredFrom = 'damaged'; }
+    return null;
+  }
   load() {
     if (!fs.existsSync(this.file)) {
       return { version: 1, passwordHash: Store.hash('1234'), settings: null, members: [] };
     }
-    const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    const data = this.readMain();
     if (!data.passwordHash) data.passwordHash = Store.hash('1234');
     return data;
   }
-  save(data) {
+  writeMain(data) {
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(data), 'utf8');
     fs.renameSync(tmp, this.file);
+  }
+  writeMirror() {
+    if (!this.mirror || !fs.existsSync(this.file)) return false;
+    const tmp = this.mirror + '.tmp';
+    fs.writeFileSync(tmp, this.exportBackup(), 'utf8');
+    fs.renameSync(tmp, this.mirror);
+    return true;
+  }
+  save(data) {
+    this.writeMain(data);
     this.dailyBackup();
   }
   dailyBackup() {
@@ -59,11 +96,11 @@ class Store {
     }
     return JSON.stringify({ nisrBackup: 1, createdAt: new Date().toISOString(), data, photos });
   }
-  importBackup(text) {
+  importBackup(text, silent) {
     const b = JSON.parse(text);
     if (!b || b.nisrBackup !== 1 || !b.data || !Array.isArray(b.data.members)) throw new Error('الملف ليس نسخة احتياطية صحيحة لبرنامج نسر');
-    if (fs.existsSync(this.file)) fs.copyFileSync(this.file, path.join(this.backups, `before-restore-${Date.now()}.json`));
-    this.save(b.data);
+    if (!silent && fs.existsSync(this.file)) fs.copyFileSync(this.file, path.join(this.backups, `before-restore-${Date.now()}.json`));
+    this.writeMain(b.data);
     for (const [id, b64] of Object.entries(b.photos || {})) fs.writeFileSync(this.photoPath(id), Buffer.from(b64, 'base64'));
     return b.data;
   }

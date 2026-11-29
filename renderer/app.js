@@ -86,6 +86,9 @@
     applyOrg();
     go('dashboard');
     resetLockTimer();
+    const info = await api.dataInfo();
+    if (info.restoredFrom === 'damaged') toast('ملف البيانات كان تالفاً ولم توجد نسخة صالحة — تم حفظ الملف التالف بمجلد backups', 'err');
+    else if (info.restoredFrom) toast(`تم استرجاع البيانات تلقائياً من: ${info.restoredFrom}`, 'ok');
     const up = L.upcomingCycle(settings());
     const n = L.eligibleList(members(), settings(), up.year, up.cycle, 'all').length;
     if (n) toast(`تنبيه: ${n} منتسب مستحق للترقية بوجبة ${L.fmtDate(up.date)}`, 'ok');
@@ -190,14 +193,15 @@
   function renderList() {
     const list = filteredMembers();
     if (!list.length) { $('#listBox').innerHTML = `<div class="empty">${members().length ? 'لا توجد نتائج مطابقة' : 'لا يوجد منتسبين بعد — اضغط «إضافة» للبدء'}</div>`; return; }
-    $('#listBox').innerHTML = `<table class="t"><thead><tr><th>ت</th><th>الصورة</th><th>الرقم الإحصائي</th><th>الاسم الرباعي واللقب</th><th>الرتبة</th><th>الترقية القادمة</th><th>الاستحقاق</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
+    $('#listBox').innerHTML = `<table class="t"><thead><tr><th>ت</th><th>الصورة</th><th>الرقم الإحصائي</th><th>الاسم الرباعي واللقب</th><th>الرتبة</th><th>الترقية القادمة</th><th>الاستحقاق</th><th>الخدمة الفعلية</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
       ${list.map((m, i) => {
         const info = L.nextPromotion(m, settings());
         const st = m.status || L.STATUSES[0];
         return `<tr data-edit="${m.id}" style="cursor:pointer"><td>${i + 1}</td><td><img class="thumb" data-photo="${m.id}" alt=""></td>
           <td>${e(m.statNo)}</td><td style="font-weight:800">${e(m.name)}</td><td><span class="chip">${e(info.current)}</span></td>
           <td>${info.next ? `<span class="chip gold">${e(info.next)}</span>` : '<span class="chip green">آخر رتبة</span>'}</td>
-          <td>${info.due ? L.fmtDate(info.due) : '—'}${info.delay ? ` <span class="chip red">+${info.delay} شهر</span>` : ''}</td>
+          <td>${info.due ? L.fmtDate(info.due) : '—'}${info.delay ? ` <span class="chip red">+${info.delay} شهر</span>` : ''}${info.qadam ? ' <span class="chip green">قدم</span>' : ''}</td>
+          <td style="font-size:12.5px">${(() => { const sv = L.serviceInfo(m); return sv.actual ? L.fmtYMD(sv.actual) : '—'; })()}</td>
           <td><span class="chip ${st === L.STATUSES[0] ? 'green' : 'pink'}">${e(st)}</span></td>
           <td><div class="row-actions">
             <button class="btn sm icon" title="طباعة" data-act="print" data-id="${m.id}">🖨</button>
@@ -238,11 +242,12 @@
   }
   function excelSheet(list) {
     const st = settings();
-    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية', 'الحالة', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
+    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية', 'الحالة', 'تاريخ التعيين', 'مدة الخدمة', 'القدم', 'الخدمة الفعلية', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
     const rows = list.map((m, i) => {
       const info = L.nextPromotion(m, st);
       const a = m.address || {};
-      return [i + 1, m.statNo, m.name, info.current, m.idNo, m.status || L.STATUSES[0],
+      const sv = L.serviceInfo(m);
+      return [i + 1, m.statNo, m.name, info.current, m.idNo, m.status || L.STATUSES[0], L.fmtDate(sv.from), sv.service ? L.fmtYMD(sv.service) : '', L.fmtYMD(sv.qadam), sv.actual ? L.fmtYMD(sv.actual) : '',
         (m.appointments || []).map((x) => `أمر ${x.no || '-'} في ${L.fmtDate(x.date) || '-'}${x.issuer ? ' / ' + x.issuer : ''}`).join('\n'),
         L.sortedPromotions(m).map((x) => `${x.rank}: أمر ${x.no || '-'} في ${L.fmtDate(x.date)}`).join('\n'),
         L.fmtDate(info.from), info.next || 'آخر رتبة', L.fmtDate(info.due),
@@ -251,7 +256,7 @@
         (m.penalties || []).map((x) => `${x.desc || '-'} (${x.months || 0} شهر)`).join('\n'), m.notes];
     });
     return { name: 'المنتسبين', title: `${st.org1} / ${st.org2} — سجل المنتسبين`, headers, rows,
-      widths: [5, 14, 30, 12, 15, 13, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25] };
+      widths: [5, 14, 30, 12, 15, 13, 13, 20, 16, 20, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25] };
   }
 
   /* ============ الاستمارة ============ */
@@ -278,6 +283,7 @@
             <label class="f">الحالة<select data-b="status">${L.STATUSES.map((s) => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
           </div>
           <div class="next-box" id="nextBox"></div>
+          <div class="next-box" id="serviceBox"></div>
         </div>
         <div><div class="photo-box" id="photoBox"><div class="ph"><span class="big">📷</span>اضغط لإضافة صورة</div></div>
           <div class="photo-tools"><button class="btn sm" id="photoPick">تغيير</button><button class="btn sm danger" id="photoDel">حذف</button></div></div>
@@ -298,6 +304,8 @@
       <div class="card"><h3>المديريات التي خدم بها <span class="act"><button class="btn sm" data-add="directorates">＋ إضافة مديرية</button></span></h3><div class="rows" id="rows-directorates"></div></div>
       <div class="card"><h3>العقوبات المؤخرة للترقية <span class="act"><button class="btn sm" data-add="penalties">＋ إضافة عقوبة</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">مدة التأخير بالأشهر تُضاف تلقائياً على موعد استحقاق الترقية القادمة</div><div class="rows" id="rows-penalties"></div></div>
+      <div class="card"><h3>القدم الممنوح (اختياري) <span class="act"><button class="btn sm" data-add="qadam">＋ إضافة قدم</button></span></h3>
+        <div class="muted" style="font-size:13px;margin:-6px 0 10px">القدم يُضاف على مدة الخدمة الفعلية، والقدم الممنوح خلال الرتبة الحالية يقدّم موعد الترقية القادمة</div><div class="rows" id="rows-qadam"></div></div>
       <div class="card"><h3>ملاحظات</h3><textarea data-b="notes">${e(d.notes)}</textarea></div>
       <div class="form-actions">
         <button class="btn primary" id="saveBtn">✔ حفظ</button>
@@ -307,11 +315,11 @@
         <button class="btn" id="fWord">Word</button>
         <button class="btn danger" id="cancelBtn" style="margin-right:auto">إلغاء</button>
       </div>`;
-    ['appointments', 'promotions', 'directorates', 'penalties'].forEach(renderRows);
+    ['appointments', 'promotions', 'directorates', 'penalties', 'qadam'].forEach(renderRows);
     bindInputs($('#view'));
     $$('[data-add]').forEach((b) => (b.onclick = () => {
       const k = b.dataset.add;
-      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' } }[k];
+      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', years: '', months: '', days: '', orderNo: '', date: '' } }[k];
       (d[k] = d[k] || []).push(blank); S.dirty = true; renderRows(k);
       const last = $(`#rows-${k} .rowline:last-child input, #rows-${k} .rowline:last-child select`); if (last) last.focus();
     }));
@@ -361,7 +369,8 @@
     appointments: { cls: 'r-app', fields: [['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الأمر', 'date'], ['issuer', 'جهة إصدار الأمر', '']] },
     promotions: { cls: 'r-pro', fields: [['rank', 'الرتبة', 'rank'], ['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الترقية', 'date']] },
     directorates: { cls: 'r-dir', fields: [['name', 'اسم المديرية', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'التاريخ', 'date'], ['releaseDate', 'تاريخ الانفكاك', 'date']] },
-    penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة', 'date']] },
+    penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة *', 'date']] },
+    qadam: { cls: 'r-qad', fields: [['reason', 'سبب القدم', ''], ['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['orderNo', 'رقم الأمر', 'num'], ['date', 'تاريخ المنح *', 'date']] },
   };
   function renderRows(k) {
     const box = $(`#rows-${k}`);
@@ -394,7 +403,7 @@
         el.addEventListener('input', () => {
           const clean = L.onlyDigits(el.value);
           if (clean !== el.value) { el.value = clean; flash(el, 'هذا الحقل يقبل أرقاماً فقط'); }
-          setVal(el, clean); if (el.dataset.k === 'months') updateNext();
+          setVal(el, clean); if (el.dataset.l === 'penalties' || el.dataset.l === 'qadam') updateNext();
         });
       } else if (el.classList.contains('alpha')) {
         el.addEventListener('input', () => {
@@ -435,7 +444,11 @@
     const info = L.nextPromotion(S.draft, settings());
     box.innerHTML = `<label class="f">الرتبة الحالية<div class="ro">${e(info.current)}</div></label>
       <label class="f">الترقية القادمة<div class="ro gold">${info.next ? e(info.next) : 'آخر رتبة'}</div></label>
-      <label class="f">تاريخ الاستحقاق<div class="ro gold">${info.due ? L.fmtDate(info.due) + (info.delay ? ` (+${info.delay} شهر)` : '') : (info.next ? 'أدخل تاريخ التعيين' : '—')}</div></label>`;
+      <label class="f">تاريخ الاستحقاق<div class="ro gold">${info.due ? L.fmtDate(info.due) + (info.delay ? ` (+${info.delay} شهر)` : '') + (info.qadam ? ` (−قدم ${L.fmtYMD(info.qadam)})` : '') : (info.next ? 'أدخل تاريخ التعيين' : '—')}</div></label>`;
+    const sv = L.serviceInfo(S.draft);
+    $('#serviceBox').innerHTML = `<label class="f">مدة الخدمة${sv.from ? ` (من ${L.fmtDate(sv.from)})` : ''}<div class="ro">${sv.service ? L.fmtYMD(sv.service) : 'أدخل تاريخ التعيين'}</div></label>
+      <label class="f">القدم الممنوح<div class="ro">${L.fmtYMD(sv.qadam)}</div></label>
+      <label class="f">الخدمة الفعلية<div class="ro gold">${sv.actual ? L.fmtYMD(sv.actual) : '—'}</div></label>`;
   }
   async function saveDraft(andNew) {
     $$('input.date').forEach((el) => el.dispatchEvent(new Event('blur')));
@@ -451,6 +464,8 @@
     d.promotions = clean(d.promotions, ['rank']);
     d.directorates = clean(d.directorates, ['name', 'bookNo', 'date', 'releaseDate']);
     d.penalties = clean(d.penalties, ['desc', 'months']);
+    d.qadam = clean(d.qadam, ['years', 'months', 'days']);
+    if (d.penalties.some((x) => !x.date) || d.qadam.some((x) => !x.date)) { toast('أدخل تاريخ العقوبة / تاريخ منح القدم لكل سطر', 'err'); return; }
     if (d._photo !== undefined) {
       if (d._photo) { await api.savePhoto(d.id, d._photo); d.hasPhoto = true; }
       else { await api.deletePhoto(d.id); d.hasPhoto = false; }
@@ -522,7 +537,7 @@
     $('#pList').innerHTML = `<div class="tbl-wrap"><table class="t"><thead><tr><th><input type="checkbox" id="pAll"></th><th>ت</th><th>الرقم الإحصائي</th><th>الاسم</th><th>الرتبة الحالية</th><th>الترقية إلى</th><th>تاريخ آخر رتبة</th><th>تاريخ الاستحقاق</th><th>ملاحظة</th></tr></thead><tbody>
       ${list.map(({ m, info }, i) => `<tr class="${p.selected.has(m.id) ? 'sel' : ''}"><td><input type="checkbox" data-pid="${m.id}" ${p.selected.has(m.id) ? 'checked' : ''}></td><td>${i + 1}</td>
         <td>${e(m.statNo)}</td><td style="font-weight:800">${e(m.name)}</td><td><span class="chip">${e(info.current)}</span></td><td><span class="chip gold">${e(info.next)}</span></td>
-        <td>${L.fmtDate(info.from)}</td><td>${L.fmtDate(info.due)}</td><td>${info.delay ? `<span class="chip red">مؤخر ${info.delay} شهر</span>` : (info.due < L.cycleDate(settings(), p.cycle === 'jan' ? p.year - 1 : p.year, p.cycle === 'jan' ? 'jul' : 'jan') ? '<span class="chip pink">متأخر من وجبة سابقة</span>' : '')}</td></tr>`).join('')}
+        <td>${L.fmtDate(info.from)}</td><td>${L.fmtDate(info.due)}</td><td>${info.qadam ? `<span class="chip green">قدم ${L.fmtYMD(info.qadam)}</span> ` : ''}${info.delay ? `<span class="chip red">مؤخر ${info.delay} شهر</span>` : (info.due < L.cycleDate(settings(), p.cycle === 'jan' ? p.year - 1 : p.year, p.cycle === 'jan' ? 'jul' : 'jan') ? '<span class="chip pink">متأخر من وجبة سابقة</span>' : '')}</td></tr>`).join('')}
       </tbody></table></div>`;
     $$('[data-pid]').forEach((c) => (c.onchange = () => { p._touched = true; c.checked ? p.selected.add(c.dataset.pid) : p.selected.delete(c.dataset.pid); c.closest('tr').classList.toggle('sel', c.checked); updateSel(); }));
     $('#pAll').checked = list.every(({ m }) => p.selected.has(m.id));
@@ -554,7 +569,7 @@
     if (!list.length) return toast('لا يوجد مستحقين للتصدير', 'err');
     const title = `قائمة المستحقين للترقية — وجبة ${p.cycle === 'jan' ? 'كانون' : 'تموز'} ${L.fmtDate(L.cycleDate(settings(), p.year, p.cycle))}`;
     const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'الترقية إلى', 'تاريخ آخر رتبة', 'تاريخ الاستحقاق', 'ملاحظة'];
-    const rows = list.map(({ m, info }, i) => [i + 1, m.statNo, m.name, info.current, info.next, L.fmtDate(info.from), L.fmtDate(info.due), info.delay ? `مؤخر ${info.delay} شهر` : '']);
+    const rows = list.map(({ m, info }, i) => [i + 1, m.statNo, m.name, info.current, info.next, L.fmtDate(info.from), L.fmtDate(info.due), [info.qadam ? `قدم ${L.fmtYMD(info.qadam)}` : '', info.delay ? `مؤخر ${info.delay} شهر` : ''].filter(Boolean).join(' / ')]);
     const base = nameSafe(`مستحقين ${p.cycle === 'jan' ? 'كانون' : 'تموز'} ${p.year}`);
     try {
       let r;
@@ -619,10 +634,12 @@
       <div class="card"><h3>البيانات والنسخ الاحتياطي</h3>
         <div class="muted" style="margin-bottom:8px">مكان حفظ البيانات (احتفظ بهذا المجلد مع البرنامج على الفلاشة):</div>
         <div class="path" id="dataPath">…</div>
-        <div class="flex mt"><button class="btn" id="openData">📂 فتح المجلد</button><button class="btn gold" id="bkExp">💾 أخذ نسخة احتياطية</button><button class="btn danger" id="bkImp">♻ استرجاع نسخة</button></div>
+        <div class="muted mt" style="margin-bottom:8px">ملف النسخة التلقائية بجانب البرنامج (يتحدث بعد كل حفظ، ويُسترجع منه تلقائياً إذا تلفت البيانات أو شغّلت نسخة جديدة من البرنامج بنفس المجلد):</div>
+        <div class="path" id="mirrorPath">…</div>
+        <div class="flex mt"><button class="btn" id="openData">📂 فتح المجلد</button><button class="btn gold" id="bkExp">💾 أخذ نسخة احتياطية</button><button class="btn green" id="mirNow">⟳ تحديث الملف التلقائي الآن</button><button class="btn danger" id="bkImp">♻ استرجاع نسخة</button></div>
         <div class="muted mt" style="font-size:12.5px">يتم أيضاً حفظ نسخة تلقائية يومية داخل مجلد backups (آخر 14 يوم).</div></div>
       <div class="form-actions"><button class="btn pink" id="sSave">✔ حفظ الإعدادات</button></div>`;
-    api.dataPath().then((p) => { $('#dataPath').textContent = p; });
+    api.dataInfo().then((p) => { $('#dataPath').textContent = p.dir; $('#mirrorPath').textContent = p.mirror; });
     const drawRanks = () => {
       $('#rankRows').innerHTML = ranks.map((r, i) => `<div class="rank-row"><div class="rowline" style="padding:0;border:0;background:none"><div class="idx">${i + 1}</div></div>
         <input data-rn="${i}" value="${e(r.name)}" placeholder="اسم الرتبة">
@@ -645,6 +662,7 @@
       toast('تم تغيير كلمة السر ✔', 'ok'); $$('#pwOld,#pwNew,#pwNew2').forEach((x) => { x.value = ''; });
     };
     $('#openData').onclick = () => api.openDataFolder();
+    $('#mirNow').onclick = async () => { if (await api.mirrorNow()) toast('تم تحديث ملف النسخة التلقائية ✔', 'ok'); };
     $('#bkExp').onclick = async () => { const f = await api.backupExport(); if (f) toast('تم حفظ النسخة الاحتياطية: ' + f, 'ok'); };
     $('#bkImp').onclick = async () => {
       if (!(await confirmBox('استرجاع نسخة احتياطية', 'سيتم استبدال كل البيانات الحالية بالنسخة المختارة.\n(تُحفظ نسخة من البيانات الحالية تلقائياً قبل الاسترجاع)', 'متابعة', 'danger'))) return;

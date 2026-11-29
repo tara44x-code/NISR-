@@ -64,10 +64,12 @@ function memberBlocks(m, settings, logo) {
 
   // المعلومات الشخصية + الصورة
   const img = dataUrlToImage(m.photoData);
-  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: 104, height: 130 } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 6 });
+  const sv = L.serviceInfo(m);
+  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: 104, height: 130 } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 7 });
   const pRows = [
     ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
     ['رقم الهوية', m.idNo], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+    ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
   ];
   const personal = [new TableRow({ children: [cell('المعلومات الشخصية', FULL, { span: 3, fill: NAVY, bold: true, color: 'FFFFFF', size: 23 })] })];
   pRows.forEach(([k, v], i) => {
@@ -91,6 +93,10 @@ function memberBlocks(m, settings, logo) {
   if ((m.penalties || []).length) {
     blocks.push(...section('العقوبات المؤخرة للترقية', [700, 5100, 2200, 2200], ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
       m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)])));
+  }
+  if ((m.qadam || []).length) {
+    blocks.push(...section('القدم الممنوح', [700, 3900, 2100, 1700, 1800], ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
+      m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])));
   }
   if (m.notes) blocks.push(...section('ملاحظات', [FULL], null, [[m.notes]]));
   return blocks;

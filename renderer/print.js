@@ -47,15 +47,17 @@
     const info = L.nextPromotion(m, settings);
     const a = m.address || {};
     const photo = m.photoData ? `<img src="${m.photoData}">` : '<div class="ph">الصورة</div>';
+    const sv = L.serviceInfo(m);
     const prow = [
       ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
       ['رقم الهوية', m.idNo], ['الحالة', m.status || L.STATUSES[0]],
       ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+      ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
     ];
     let h = `<div class="page">${header(settings, logo, 'استمارة معلومات المنتسب')}
       <table class="sec"><colgroup><col style="width:26%"><col><col style="width:34mm"></colgroup>
       <thead><tr><th class="s" colspan="3">المعلومات الشخصية</th></tr></thead><tbody>
-      ${prow.map(([k, v], i) => `<tr><td class="lab">${e(k)}</td><td>${e(v)}</td>${i === 0 ? `<td class="photo" rowspan="6">${photo}</td>` : ''}</tr>`).join('')}
+      ${prow.map(([k, v], i) => `<tr><td class="lab">${e(k)}</td><td>${e(v)}</td>${i === 0 ? `<td class="photo" rowspan="${prow.length}">${photo}</td>` : ''}</tr>`).join('')}
       </tbody></table>`;
     h += sec('أوامر التعيين', 4, ['ت', 'رقم الأمر', 'تاريخ الأمر', 'جهة الإصدار'],
       pad((m.appointments || []).map((x, i) => [i + 1, x.no, L.fmtDate(x.date), x.issuer]), 4), [7, 25, 23, 45]);
@@ -71,6 +73,10 @@
     if ((m.penalties || []).length) {
       h += sec('العقوبات المؤخرة للترقية', 4, ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
         m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)]), [7, 53, 20, 20]);
+    }
+    if ((m.qadam || []).length) {
+      h += sec('القدم الممنوح', 5, ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
+        m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)]), [7, 38, 21, 16, 18]);
     }
     if (m.notes) h += sec('ملاحظات', 1, null, [[m.notes]]);
     h += `<div class="sig"><span>المنظم</span><span>المدقق</span><span>مدير القسم</span></div>

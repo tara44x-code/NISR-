@@ -195,6 +195,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .r-pro { grid-template-columns: 34px 1.4fr 1fr 1fr 40px; }
 .r-dir { grid-template-columns: 34px 2fr 1fr 1fr 1fr 40px; }
 .r-pen { grid-template-columns: 34px 2fr 1fr 1fr 40px; }
+.r-qad { grid-template-columns: 34px 2fr .6fr .6fr .6fr 1fr 1fr 40px; }
 .form-actions { position: sticky; bottom: -60px; display: flex; gap: 10px; justify-content: flex-start; padding: 16px; margin: 0 -10px; background: linear-gradient(0deg, rgba(4, 6, 12, .98), rgba(4, 6, 12, .7)); backdrop-filter: blur(8px); border-top: 1px solid var(--line); border-radius: 14px; z-index: 5; flex-wrap: wrap; }
 .next-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
 

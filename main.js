@@ -24,12 +24,22 @@ function createWindow() {
   win.once('ready-to-show', () => { win.maximize(); win.show(); });
 }
 
+const MIRROR_NAME = 'نسر-نسخة-تلقائية.nisr';
 app.whenReady().then(() => {
-  try { store = new Store(path.join(baseDir, 'NISR-Data')); }
-  catch { store = new Store(path.join(app.getPath('userData'), 'NISR-Data')); }
+  try { store = new Store(path.join(baseDir, 'NISR-Data'), path.join(baseDir, MIRROR_NAME)); }
+  catch { const d = path.join(app.getPath('userData'), 'NISR-Data'); store = new Store(d, path.join(d, MIRROR_NAME)); }
+  try { store.recover(); } catch { /* يكمل بدون استرجاع */ }
+  try { store.writeMirror(); } catch { /* */ }
   createWindow();
 });
-app.on('window-all-closed', () => app.quit());
+
+// تحديث الملف اللي بجانب البرنامج بعد كل حفظ (بعد ثانيتين من آخر تعديل)
+let mirrorTimer;
+function scheduleMirror() {
+  clearTimeout(mirrorTimer);
+  mirrorTimer = setTimeout(() => { try { store.writeMirror(); } catch { /* */ } }, 2000);
+}
+app.on('window-all-closed', () => { clearTimeout(mirrorTimer); try { store.writeMirror(); } catch { /* */ } app.quit(); });
 
 const guard = (fn) => async (...args) => { if (!unlocked) throw new Error('locked'); return fn(...args); };
 const stripHash = (d) => { const { passwordHash, ...rest } = d; return rest; };
@@ -47,6 +57,7 @@ ipcMain.handle('auth:change', guard((_e, oldPw, newPw) => {
   if (!newPw || String(newPw).length < 4) return { ok: false, msg: 'كلمة السر الجديدة يجب أن تكون 4 خانات على الأقل' };
   d.passwordHash = Store.hash(newPw);
   store.save(d);
+  scheduleMirror();
   return { ok: true };
 }));
 
@@ -54,14 +65,17 @@ ipcMain.handle('data:load', guard(() => stripHash(store.load())));
 ipcMain.handle('data:save', guard((_e, data) => {
   const cur = store.load();
   store.save({ ...data, passwordHash: cur.passwordHash });
+  scheduleMirror();
   return true;
 }));
 ipcMain.handle('asset:logo', () => 'data:image/png;base64,' + logo().toString('base64'));
 ipcMain.handle('data:path', guard(() => store.dir));
 ipcMain.handle('data:open', guard(() => shell.openPath(store.dir)));
-ipcMain.handle('photo:save', guard((_e, id, url) => store.savePhoto(id, url)));
+ipcMain.handle('data:info', guard(() => ({ dir: store.dir, mirror: store.mirror, restoredFrom: store.restoredFrom })));
+ipcMain.handle('data:mirrorNow', guard(() => store.writeMirror()));
+ipcMain.handle('photo:save', guard((_e, id, url) => { const r = store.savePhoto(id, url); scheduleMirror(); return r; }));
 ipcMain.handle('photo:get', guard((_e, id) => store.getPhoto(id)));
-ipcMain.handle('photo:delete', guard((_e, id) => store.deletePhoto(id)));
+ipcMain.handle('photo:delete', guard((_e, id) => { store.deletePhoto(id); scheduleMirror(); }));
 
 async function askSave(defaultName, filters) {
   const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), defaultName), filters });
@@ -119,5 +133,6 @@ ipcMain.handle('backup:import', guard(async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'NISR Backup', extensions: ['nisr', 'json'] }] });
   if (r.canceled || !r.filePaths[0]) return null;
   const data = store.importBackup(fs.readFileSync(r.filePaths[0], 'utf8'));
+  scheduleMirror();
   return stripHash(data);
 }));

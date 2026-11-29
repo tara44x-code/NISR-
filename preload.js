@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('api', {
   loadData: call('data:load'),
   saveData: call('data:save'),
   dataPath: call('data:path'),
+  dataInfo: call('data:info'),
+  mirrorNow: call('data:mirrorNow'),
   logoData: call('asset:logo'),
   openDataFolder: call('data:open'),
   savePhoto: call('photo:save'),
