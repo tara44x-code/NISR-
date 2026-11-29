@@ -50,7 +50,7 @@
     const sv = L.serviceInfo(m);
     const prow = [
       ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
-      ['رقم الهوية', m.idNo], ['الحالة', m.status || L.STATUSES[0]],
+      ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]],
       ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
       ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
     ];

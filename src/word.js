@@ -68,7 +68,7 @@ function memberBlocks(m, settings, logo) {
   const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: 104, height: 130 } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 7 });
   const pRows = [
     ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
-    ['رقم الهوية', m.idNo], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+    ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
     ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
   ];
   const personal = [new TableRow({ children: [cell('المعلومات الشخصية', FULL, { span: 3, fill: NAVY, bold: true, color: 'FFFFFF', size: 23 })] })];

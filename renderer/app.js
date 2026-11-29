@@ -177,7 +177,7 @@
     $('#view').innerHTML = `
       <div class="view-title"><h2>سجل <span>المنتسبين</span></h2>
         <div class="toolbar">
-          <div class="search"><input id="q" placeholder="بحث بالاسم أو الرقم الإحصائي أو رقم الهوية" value="${e(listState.q)}"></div>
+          <div class="search"><input id="q" placeholder="بحث بالاسم أو الرقم الإحصائي أو رقم الهوية العسكرية" value="${e(listState.q)}"></div>
           <select id="fRank">${rankOptions(listState.rank, 'كل الرتب')}</select>
           <select id="fStatus"><option value="">كل الحالات</option>${L.STATUSES.map((s) => `<option ${s === listState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
           <button class="btn primary" data-go="new">＋ إضافة</button>
@@ -242,7 +242,7 @@
   }
   function excelSheet(list) {
     const st = settings();
-    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية', 'الحالة', 'تاريخ التعيين', 'مدة الخدمة', 'القدم', 'الخدمة الفعلية', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
+    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية العسكرية', 'الحالة', 'تاريخ التعيين', 'مدة الخدمة', 'القدم', 'الخدمة الفعلية', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
     const rows = list.map((m, i) => {
       const info = L.nextPromotion(m, st);
       const a = m.address || {};
@@ -275,10 +275,11 @@
         <div class="personal"><div>
           <div class="grid g2">
             <label class="f">الرقم الإحصائي *<input class="num" data-b="statNo" value="${e(d.statNo)}" placeholder="أرقام فقط"></label>
-            <label class="f">رقم الهوية<input class="num" data-b="idNo" value="${e(d.idNo)}" placeholder="أرقام فقط"></label>
+            <label class="f">الرتبة الحالية<div class="ro rank-box" id="curRank"></div></label>
           </div>
           <label class="f mt">الاسم الرباعي واللقب *<input class="alpha" data-b="name" value="${e(d.name)}" placeholder="حروف فقط بدون أرقام" style="font-size:17px;font-weight:800"></label>
-          <div class="grid g2 mt">
+          <div class="grid g3 mt">
+            <label class="f">رقم الهوية العسكرية<input class="num" data-b="idNo" value="${e(d.idNo)}" placeholder="أرقام فقط"></label>
             <label class="f">الرتبة عند التعيين<select data-b="startRank">${rankOptions(d.startRank)}</select></label>
             <label class="f">الحالة<select data-b="status">${L.STATUSES.map((s) => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
           </div>
@@ -442,7 +443,8 @@
   function updateNext() {
     const box = $('#nextBox'); if (!box) return;
     const info = L.nextPromotion(S.draft, settings());
-    box.innerHTML = `<label class="f">الرتبة الحالية<div class="ro">${e(info.current)}</div></label>
+    $('#curRank').textContent = info.current;
+    box.innerHTML = `<label class="f">تاريخ نيل الرتبة الحالية<div class="ro">${info.from ? L.fmtDate(info.from) : '—'}</div></label>
       <label class="f">الترقية القادمة<div class="ro gold">${info.next ? e(info.next) : 'آخر رتبة'}</div></label>
       <label class="f">تاريخ الاستحقاق<div class="ro gold">${info.due ? L.fmtDate(info.due) + (info.delay ? ` (+${info.delay} شهر)` : '') + (info.qadam ? ` (−قدم ${L.fmtYMD(info.qadam)})` : '') : (info.next ? 'أدخل تاريخ التعيين' : '—')}</div></label>`;
     const sv = L.serviceInfo(S.draft);
