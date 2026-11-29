@@ -76,7 +76,8 @@
     }
     if ((m.qadam || []).length) {
       h += sec('القدم الممنوح', 5, ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
-        m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)]), [7, 38, 21, 16, 18]);
+        m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])
+          .concat([['', 'يطلب قدم (المتبقي بعد الترقية القادمة)', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : 'لا يوجد', '', '']]), [7, 38, 21, 16, 18]);
     }
     if (m.notes) h += sec('ملاحظات', 1, null, [[m.notes]]);
     h += `<div class="sig"><span>المنظم</span><span>المدقق</span><span>مدير القسم</span></div>

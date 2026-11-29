@@ -175,18 +175,75 @@
     const actual = diffYMD(addYMD(from, -q.y, -q.m, -q.d), to);
     return { from, service, qadam: q, actual };
   }
+  /* ===== الوجبات كأرقام متسلسلة: كل سنة وجبتين (كانون=0، تموز=1) ===== */
+  const cycleIdxDate = (settings, i) => cycleDate(settings, Math.floor(i / 2), i % 2 === 0 ? 'jan' : 'jul');
+  function cycleIdxOnOrAfter(settings, iso) {
+    const y = +iso.slice(0, 4);
+    if (iso <= cycleDate(settings, y, 'jan')) return y * 2;
+    if (iso <= cycleDate(settings, y, 'jul')) return y * 2 + 1;
+    return (y + 1) * 2;
+  }
+  const cycleIdxAfter = (settings, iso) => {
+    const i = cycleIdxOnOrAfter(settings, iso);
+    return cycleIdxDate(settings, i) === iso ? i + 1 : i;
+  };
+  const qRowMonths = (q) => (parseInt(q.years, 10) || 0) * 12 + (parseInt(q.months, 10) || 0) + Math.floor((parseInt(q.days, 10) || 0) / 30);
+  const monthsYMD = (n) => ({ y: Math.floor(n / 12), m: n % 12, d: 0 });
+  const promoQadam = (m) => (m.qadam || []).filter((q) => q.applyTo !== 'service' && q.date && qRowMonths(q) > 0)
+    .slice().sort((a, b) => a.date.localeCompare(b.date));
+  const penaltyBetween = (m, a, b) => (m.penalties || []).filter((p) => (!a || !p.date || p.date >= a) && (!b || !p.date || p.date < b))
+    .reduce((t, p) => t + (parseInt(p.months, 10) || 0), 0);
+  const rankYears = (settings, name) => { const r = settings.ranks[rankIndex(settings, name)]; return r ? +r.years || 0 : 0; };
+
+  /* سجل القدم: لكل ترقية سابقة شكد استُخدم من القدم وشكد ترحّل للترقية اللي بعدها.
+     القدم يُحسب بوحدات 6 أشهر لأن الترقيات جدولية (وجبة كانون ووجبة تموز). */
+  function qadamLedger(m, settings) {
+    const rows = promoQadam(m);
+    const ps = sortedPromotions(m);
+    let carry = 0;
+    let from = firstAppointDate(m);
+    let rowI = 0;
+    const steps = [];
+    for (const p of ps) {
+      let added = 0;
+      while (rowI < rows.length && rows[rowI].date < p.date) added += qRowMonths(rows[rowI++]);
+      const pool = carry + added;
+      if (!from || from >= p.date) { steps.push({ to: p.rank, date: p.date, pool, used: pool, left: 0 }); carry = 0; from = p.date; continue; }
+      const d0 = addPeriod(from, rankYears(settings, p.rank), penaltyBetween(m, from, p.date));
+      const halves = Math.max(0, cycleIdxOnOrAfter(settings, d0) - cycleIdxOnOrAfter(settings, p.date));
+      const used = Math.min(pool, halves * 6);
+      carry = pool - used;
+      steps.push({ to: p.rank, date: p.date, pool, used, left: carry });
+      from = p.date;
+    }
+    let pending = [];
+    while (rowI < rows.length) pending.push(rows[rowI++]);
+    return { steps, carry, pending };
+  }
+
   /* معلومات الترقية القادمة */
   function nextPromotion(m, settings) {
     const cur = currentRank(m, settings);
     const idx = rankIndex(settings, cur);
     const from = lastRankDate(m);
     const next = idx < 0 ? null : nextRankOf(settings, cur);
-    if (!next) return { current: cur, next: null, from, due: null, delay: 0, qadam: null };
-    if (!from) return { current: cur, next: next.name, from: null, due: null, delay: 0, qadam: null };
+    const led = qadamLedger(m, settings);
+    const pool = led.carry + led.pending.reduce((t, q) => t + qRowMonths(q), 0);
+    const base = { current: cur, next: null, from, due: null, delay: 0, qadam: null, qPool: pool, qUsed: 0, qLeft: pool };
+    if (!next) return base;
+    if (!from) return { ...base, next: next.name };
     const delay = penaltyMonths(m, from);
-    const q = qadamTotal(m, next.name);
-    const due = addYMD(addPeriod(from, next.years, delay), -q.y, -q.m, -q.d);
-    return { current: cur, next: next.name, from, due, delay, qadam: isZero(q) ? null : q };
+    const d0 = addPeriod(from, next.years, delay);
+    if (!pool) return { ...base, next: next.name, due: d0, delay };
+    const c0 = cycleIdxOnOrAfter(settings, d0);
+    const lastGrant = led.pending.length ? led.pending[led.pending.length - 1].date : null;
+    const minIdx = Math.max(cycleIdxAfter(settings, from), lastGrant ? cycleIdxOnOrAfter(settings, lastGrant) : 0);
+    // كل 6 أشهر قدم = وجبة وحدة (لأن الوجبات 9 كانون و14 تموز)
+    const target = Math.min(c0 - Math.floor(pool / 6), cycleIdxOnOrAfter(settings, addYMD(d0, 0, -pool, 0)));
+    const ci = Math.min(Math.max(target, minIdx), c0);
+    const used = Math.min(pool, (c0 - ci) * 6);
+    const due = used > 0 ? cycleIdxDate(settings, ci) : d0;
+    return { ...base, next: next.name, due, delay, qadam: used ? monthsYMD(used) : null, qUsed: used, qLeft: pool - used };
   }
   function cycleDate(settings, year, cycle) {
     return cycle === 'jan' ? `${year}-01-${pad(settings.cycles.janDay)}` : `${year}-07-${pad(settings.cycles.julDay)}`;
@@ -222,7 +279,7 @@
   }
 
   const api = {
-    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, groupOf, GROUPS, OFFICER_RANKS,
+    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, groupOf, GROUPS, OFFICER_RANKS,
     DEFAULT_SETTINGS, STATUSES, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };

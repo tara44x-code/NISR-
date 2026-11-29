@@ -254,12 +254,12 @@
   }
   function excelSheet(list) {
     const st = settings();
-    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية العسكرية', 'الحالة', 'تاريخ التعيين', 'مدة الخدمة', 'القدم', 'الخدمة الفعلية', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
+    const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'رقم الهوية العسكرية', 'الحالة', 'تاريخ التعيين', 'مدة الخدمة', 'القدم', 'الخدمة الفعلية', 'يطلب قدم', 'أوامر التعيين', 'الترقيات', 'تاريخ آخر رتبة', 'الترقية القادمة', 'تاريخ الاستحقاق', 'المحافظة', 'القضاء', 'الحي', 'محلة', 'زقاق', 'دار / شقة', 'رقم الدار / الشقة', 'العمارة', 'المديريات التي خدم بها', 'العقوبات', 'ملاحظات'];
     const rows = list.map((m, i) => {
       const info = L.nextPromotion(m, st);
       const a = m.address || {};
       const sv = L.serviceInfo(m);
-      return [i + 1, m.statNo, m.name, info.current, m.idNo, m.status || L.STATUSES[0], L.fmtDate(sv.from), sv.service ? L.fmtYMD(sv.service) : '', L.fmtYMD(sv.qadam), sv.actual ? L.fmtYMD(sv.actual) : '',
+      return [i + 1, m.statNo, m.name, info.current, m.idNo, m.status || L.STATUSES[0], L.fmtDate(sv.from), sv.service ? L.fmtYMD(sv.service) : '', L.fmtYMD(sv.qadam), sv.actual ? L.fmtYMD(sv.actual) : '', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : '',
         (m.appointments || []).map((x) => `أمر ${x.no || '-'} في ${L.fmtDate(x.date) || '-'}${x.issuer ? ' / ' + x.issuer : ''}`).join('\n'),
         L.sortedPromotions(m).map((x) => `${x.rank}: أمر ${x.no || '-'} في ${L.fmtDate(x.date)}`).join('\n'),
         L.fmtDate(info.from), info.next || 'آخر رتبة', L.fmtDate(info.due),
@@ -268,7 +268,7 @@
         (m.penalties || []).map((x) => `${x.desc || '-'} (${x.months || 0} شهر)`).join('\n'), m.notes];
     });
     return { name: 'المنتسبين', title: `${st.org1} / ${st.org2} — سجل المنتسبين`, headers, rows,
-      widths: [5, 14, 30, 12, 15, 13, 13, 20, 16, 20, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25] };
+      widths: [5, 14, 30, 12, 15, 13, 13, 20, 16, 20, 16, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25] };
   }
 
   /* ============ الاستمارة ============ */
@@ -297,6 +297,7 @@
           </div>
           <div class="next-box" id="nextBox"></div>
           <div class="next-box" id="serviceBox"></div>
+          <div class="next-box" id="qadamBox"></div>
         </div>
         <div><div class="photo-box" id="photoBox"><div class="ph"><span class="big">📷</span>اضغط لإضافة صورة</div></div>
           <div class="photo-tools"><button class="btn sm" id="photoPick">تغيير</button><button class="btn sm danger" id="photoDel">حذف</button></div></div>
@@ -318,7 +319,7 @@
       <div class="card"><h3>العقوبات المؤخرة للترقية <span class="act"><button class="btn sm" data-add="penalties">＋ إضافة عقوبة</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">مدة التأخير بالأشهر تُضاف تلقائياً على موعد استحقاق الترقية القادمة</div><div class="rows" id="rows-penalties"></div></div>
       <div class="card"><h3>القدم الممنوح (اختياري) <span class="act"><button class="btn sm" data-add="qadam">＋ إضافة قدم</button></span></h3>
-        <div class="muted" style="font-size:13px;margin:-6px 0 10px">القدم يُضاف على مدة الخدمة الفعلية، والقدم الممنوح خلال الرتبة الحالية يقدّم موعد الترقية القادمة</div><div class="rows" id="rows-qadam"></div></div>
+        <div class="muted" style="font-size:13px;margin:-6px 0 10px">القدم يُضاف على الخدمة الفعلية ويقدّم الترقية — كل 6 أشهر قدم = وجبة وحدة. اللي ما يُستخدم يترحّل تلقائياً للترقية اللي بعدها ويطلع بمربع «يطلب قدم»</div><div class="rows" id="rows-qadam"></div></div>
       <div class="card"><h3>ملاحظات</h3><textarea data-b="notes">${e(d.notes)}</textarea></div>
       <div class="form-actions">
         <button class="btn primary" id="saveBtn">✔ حفظ</button>
@@ -332,7 +333,7 @@
     bindInputs($('#view'));
     $$('[data-add]').forEach((b) => (b.onclick = () => {
       const k = b.dataset.add;
-      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', applyTo: L.nextPromotion(d, settings()).next || 'service', years: '', months: '', days: '', orderNo: '', date: '' } }[k];
+      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', no: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', applyTo: 'auto', years: '', months: '', days: '', orderNo: '', date: '' } }[k];
       (d[k] = d[k] || []).push(blank); S.dirty = true; renderRows(k);
       const last = $(`#rows-${k} .rowline:last-child input, #rows-${k} .rowline:last-child select`); if (last) last.focus();
     }));
@@ -384,7 +385,7 @@
     promotions: { cls: 'r-pro', fields: [['rank', 'الرتبة', 'rank'], ['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الترقية', 'date']] },
     directorates: { cls: 'r-dir', fields: [['name', 'اسم المديرية', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'التاريخ', 'date'], ['releaseDate', 'تاريخ الانفكاك', 'date']] },
     penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة *', 'date']] },
-    qadam: { cls: 'r-qad', fields: [['reason', 'سبب القدم', ''], ['applyTo', 'يُحتسب للترقية إلى', 'applyTo'], ['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['orderNo', 'رقم الأمر', 'num'], ['date', 'تاريخ المنح *', 'date']] },
+    qadam: { cls: 'r-qad', fields: [['reason', 'سبب القدم', ''], ['applyTo', 'يُحتسب لـ', 'applyTo'], ['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['orderNo', 'رقم الأمر', 'num'], ['date', 'تاريخ المنح *', 'date']] },
   };
   function renderRows(k) {
     const box = $(`#rows-${k}`);
@@ -395,8 +396,8 @@
       ${def.fields.map(([f, lab, type]) => {
         const locked = k === 'promotions' && f !== 'rank' && !row.rank;
         if (type === 'applyTo') {
-          const cur = row.applyTo || '';
-          return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${cur ? '' : '<option value="" selected>الترقية القادمة</option>'}${rankOptions(cur, '', L.promotableRanks(settings()))}<option value="service" ${cur === 'service' ? 'selected' : ''}>للخدمة فقط (لا يغير الترقية)</option></select></label>`;
+          const svc = row.applyTo === 'service';
+          return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}"><option value="auto" ${svc ? '' : 'selected'}>الترقية (والباقي يترحّل)</option><option value="service" ${svc ? 'selected' : ''}>للخدمة فقط</option></select></label>`;
         }
         if (type === 'rank') return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${rankOptions(row.rank, '— اختر الرتبة —')}</select></label>`;
         const val = type === 'date' ? L.fmtDate(row[f]) : row[f];
@@ -468,6 +469,9 @@
     $('#serviceBox').innerHTML = `<label class="f">مدة الخدمة${sv.from ? ` (من ${L.fmtDate(sv.from)})` : ''}<div class="ro">${sv.service ? L.fmtYMD(sv.service) : 'أدخل تاريخ التعيين'}</div></label>
       <label class="f">القدم الممنوح<div class="ro">${L.fmtYMD(sv.qadam)}</div></label>
       <label class="f">الخدمة الفعلية<div class="ro gold">${sv.actual ? L.fmtYMD(sv.actual) : '—'}</div></label>`;
+    $('#qadamBox').innerHTML = `<label class="f">رصيد القدم للترقية<div class="ro">${info.qPool ? L.fmtYMD(L.monthsYMD(info.qPool)) : '0'}</div></label>
+      <label class="f">يُستخدم بالترقية القادمة<div class="ro">${info.qUsed ? L.fmtYMD(L.monthsYMD(info.qUsed)) : '0'}</div></label>
+      <label class="f">يطلب قدم (المتبقي)<div class="ro rank-box" style="font-size:16px">${info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : 'لا يوجد'}</div></label>`;
   }
   async function saveDraft(andNew) {
     $$('input.date').forEach((el) => el.dispatchEvent(new Event('blur')));
@@ -484,8 +488,6 @@
     d.directorates = clean(d.directorates, ['name', 'bookNo', 'date', 'releaseDate']);
     d.penalties = clean(d.penalties, ['desc', 'months']);
     d.qadam = clean(d.qadam, ['years', 'months', 'days']);
-    const nx = L.nextPromotion(d, settings()).next;
-    d.qadam.forEach((q) => { if (!q.applyTo) q.applyTo = nx || 'service'; });
     if (d.penalties.some((x) => !x.date) || d.qadam.some((x) => !x.date)) { toast('أدخل تاريخ العقوبة / تاريخ منح القدم لكل سطر', 'err'); return; }
     const wanted = photoFileName(d);
     if (d._photo !== undefined) {
@@ -564,7 +566,7 @@
     $('#pList').innerHTML = `<div class="tbl-wrap"><table class="t"><thead><tr><th><input type="checkbox" id="pAll"></th><th>ت</th><th>الرقم الإحصائي</th><th>الاسم</th><th>الرتبة الحالية</th><th>الترقية إلى</th><th>تاريخ آخر رتبة</th><th>تاريخ الاستحقاق</th><th>ملاحظة</th></tr></thead><tbody>
       ${list.map(({ m, info }, i) => `<tr class="${p.selected.has(m.id) ? 'sel' : ''}"><td><input type="checkbox" data-pid="${m.id}" ${p.selected.has(m.id) ? 'checked' : ''}></td><td>${i + 1}</td>
         <td>${e(m.statNo)}</td><td style="font-weight:800">${e(m.name)}</td><td><span class="chip">${e(info.current)}</span></td><td><span class="chip gold">${e(info.next)}</span></td>
-        <td>${L.fmtDate(info.from)}</td><td>${L.fmtDate(info.due)}</td><td>${info.qadam ? `<span class="chip green">قدم ${L.fmtYMD(info.qadam)}</span> ` : ''}${info.delay ? `<span class="chip red">مؤخر ${info.delay} شهر</span>` : (info.due < L.cycleDate(settings(), p.cycle === 'jan' ? p.year - 1 : p.year, p.cycle === 'jan' ? 'jul' : 'jan') ? '<span class="chip pink">متأخر من وجبة سابقة</span>' : '')}</td></tr>`).join('')}
+        <td>${L.fmtDate(info.from)}</td><td>${L.fmtDate(info.due)}</td><td>${info.qadam ? `<span class="chip green">يُستخدم قدم ${L.fmtYMD(info.qadam)}</span> ` : ''}${info.qLeft ? `<span class="chip gold">يطلب قدم ${L.fmtYMD(L.monthsYMD(info.qLeft))}</span> ` : ''}${info.delay ? `<span class="chip red">مؤخر ${info.delay} شهر</span>` : (info.due < L.cycleDate(settings(), p.cycle === 'jan' ? p.year - 1 : p.year, p.cycle === 'jan' ? 'jul' : 'jan') ? '<span class="chip pink">متأخر من وجبة سابقة</span>' : '')}</td></tr>`).join('')}
       </tbody></table></div>`;
     $$('[data-pid]').forEach((c) => (c.onchange = () => { p._touched = true; c.checked ? p.selected.add(c.dataset.pid) : p.selected.delete(c.dataset.pid); c.closest('tr').classList.toggle('sel', c.checked); updateSel(); }));
     $('#pAll').checked = list.every(({ m }) => p.selected.has(m.id));
@@ -584,7 +586,6 @@
     const date = L.cycleDate(settings(), p.year, p.cycle);
     if (!(await confirmBox('تأكيد الترقية الجماعية', `سيتم ترقية ${list.length} منتسب بتاريخ ${L.fmtDate(date)} بموجب الأمر رقم ${p.orderNo}.\nكل منتسب يُرقّى إلى الرتبة التالية لرتبته الحالية.`, 'ترقية', 'green'))) return;
     for (const { m, info } of list) {
-      (m.qadam || []).forEach((q) => { if (!q.applyTo) q.applyTo = info.next; });
       (m.promotions = m.promotions || []).push({ rank: info.next, no: p.orderNo, date, batch: true });
     }
     if (await persist()) {
@@ -599,7 +600,7 @@
     if (!list.length) return toast('لا يوجد مستحقين للتصدير', 'err');
     const title = `قائمة المستحقين للترقية — وجبة ${p.cycle === 'jan' ? 'كانون' : 'تموز'} ${L.fmtDate(L.cycleDate(settings(), p.year, p.cycle))}`;
     const headers = ['ت', 'الرقم الإحصائي', 'الاسم الرباعي واللقب', 'الرتبة الحالية', 'الترقية إلى', 'تاريخ آخر رتبة', 'تاريخ الاستحقاق', 'ملاحظة'];
-    const rows = list.map(({ m, info }, i) => [i + 1, m.statNo, m.name, info.current, info.next, L.fmtDate(info.from), L.fmtDate(info.due), [info.qadam ? `قدم ${L.fmtYMD(info.qadam)}` : '', info.delay ? `مؤخر ${info.delay} شهر` : ''].filter(Boolean).join(' / ')]);
+    const rows = list.map(({ m, info }, i) => [i + 1, m.statNo, m.name, info.current, info.next, L.fmtDate(info.from), L.fmtDate(info.due), [info.qadam ? `يُستخدم قدم ${L.fmtYMD(info.qadam)}` : '', info.qLeft ? `يطلب قدم ${L.fmtYMD(L.monthsYMD(info.qLeft))}` : '', info.delay ? `مؤخر ${info.delay} شهر` : ''].filter(Boolean).join(' / ')]);
     const base = nameSafe(`مستحقين ${p.cycle === 'jan' ? 'كانون' : 'تموز'} ${p.year}`);
     try {
       let r;

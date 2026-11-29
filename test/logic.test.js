@@ -42,12 +42,30 @@ assert.deepStrictEqual(si.service, { y: 15, m: 0, d: 0 });
 assert.deepStrictEqual(si.actual, { y: 18, m: 0, d: 0 });
 assert.strictEqual(L.fmtYMD({ y: 18, m: 2, d: 0 }), '18 سنة و 2 شهر');
 // قدم خلال الرتبة الحالية يقدّم الاستحقاق
-const mq = { promotions: [{ rank: 'عريف', date: '2026-01-09' }], qadam: [{ years: 0, months: 6, date: '2026-05-01', applyTo: 'ر.عرفاء' }, { years: 1, date: '2020-01-01', applyTo: 'عريف' }] };
-assert.strictEqual(L.nextPromotion(mq, S).due, '2028-07-09');
+const mq = { promotions: [{ rank: 'عريف', date: '2026-01-09' }], qadam: [{ years: 0, months: 6, date: '2026-05-01' }, { years: 1, date: '2020-01-01' }] };
+assert.strictEqual(L.nextPromotion(mq, S).due, '2028-07-14');
 // مثال المستخدم: ر.عرفاء 14/7/2026 + قدم سنتين بكانون 2027 (بدون تحديد) => 14/7/2027
 const mu = { promotions: [{ rank: 'ر.عرفاء', date: '2026-07-14' }], qadam: [{ years: 2, date: '2027-01-15' }] };
 assert.strictEqual(L.nextPromotion(mu, S).due, '2027-07-14');
 assert.strictEqual(L.eligibleList([mu], S, 2027, 'jul', 'all').length, 1);
+// سؤال المستخدم: باقيله سنة وانطوه قدم سنتين => يترقى بالوجبة ويطلب قدم سنة
+const ex = { promotions: [{ rank: 'ر.عرفاء', date: '2026-07-14' }], qadam: [{ years: 2, date: '2028-07-01' }] };
+let ie = L.nextPromotion(ex, S);
+assert.strictEqual(ie.due, '2028-07-14'); assert.strictEqual(ie.qUsed, 12); assert.strictEqual(ie.qLeft, 12);
+// بعد الترقية: السنة الباقية تنتقل للترقية اللي بعدها
+ex.promotions.push({ rank: 'مفوض د8', date: '2028-07-14' });
+ie = L.nextPromotion(ex, S);
+assert.strictEqual(ie.qPool, 12); assert.strictEqual(ie.due, '2030-07-14'); assert.strictEqual(ie.qLeft, 0);
+const lastStep = L.qadamLedger(ex, S).steps.pop();
+assert.deepStrictEqual([lastStep.pool, lastStep.used, lastStep.left], [24, 12, 12]);
+// قدم 6 أشهر يقدّم وجبة وحدة
+const six = { promotions: [{ rank: 'ر.عرفاء', date: '2026-07-14' }], qadam: [{ months: 6, date: '2027-01-15' }] };
+ie = L.nextPromotion(six, S);
+assert.strictEqual(ie.due, '2029-01-09'); assert.strictEqual(ie.qUsed, 6); assert.strictEqual(ie.qLeft, 0);
+assert.strictEqual(L.eligibleList([six], S, 2029, 'jan', 'all').length, 1);
+// قدم 3 أشهر ما يكفي لوجبة
+ie = L.nextPromotion({ ...six, qadam: [{ months: 3, date: '2027-01-15' }] }, S);
+assert.strictEqual(ie.due, '2029-07-14'); assert.strictEqual(ie.qLeft, 3);
 // قدم للخدمة فقط لا يغير الاستحقاق
 assert.strictEqual(L.nextPromotion({ ...mu, qadam: [{ years: 2, date: '2027-01-15', applyTo: 'service' }] }, S).due, '2029-07-14');
 // الضباط كل 4 سنين، ومفوض د1 لا يترقى إلى ملازم

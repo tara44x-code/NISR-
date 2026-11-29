@@ -113,7 +113,8 @@ function memberBlocks(m, settings, logo) {
   }
   if ((m.qadam || []).length) {
     blocks.push(...section('القدم الممنوح', [700, 3900, 2100, 1700, 1800], ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
-      m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])));
+      m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])
+        .concat([['', 'يطلب قدم (المتبقي بعد الترقية القادمة)', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : 'لا يوجد', '', '']])));
   }
   if (m.notes) blocks.push(...section('ملاحظات', [FULL], null, [[m.notes]]));
   return blocks;
