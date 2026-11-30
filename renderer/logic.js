@@ -63,10 +63,13 @@
     if (!a || !b || b < a) return { y: 0, m: 0, d: 0 };
     const [y1, m1, d1] = a.split('-').map(Number);
     const [y2, m2, d2] = b.split('-').map(Number);
-    let y = y2 - y1, m = m2 - m1, d = d2 - d1;
-    if (d < 0) { m -= 1; d += new Date(Date.UTC(y2, m2 - 1, 0)).getUTCDate(); }
-    if (m < 0) { y -= 1; m += 12; }
-    return { y, m, d };
+    let months = (y2 - y1) * 12 + (m2 - m1);
+    if (d2 < d1) months -= 1;
+    let anchor = addPeriod(a, 0, months);
+    if (anchor > b) { months -= 1; anchor = addPeriod(a, 0, months); }
+    const ms = (x) => { const [yy, mm, dd] = x.split('-').map(Number); return Date.UTC(yy, mm - 1, dd); };
+    const d = Math.round((ms(b) - ms(anchor)) / 86400000);
+    return { y: Math.floor(months / 12), m: months % 12, d };
   }
   function fmtYMD(p) {
     if (!p) return '—';
@@ -103,6 +106,9 @@
     cycles: { janDay: 9, julDay: 14 },
     groupSplitRank: 'عريف',
     autoLockMinutes: 10,
+    retireAgeNco: 60,
+    retireAgeOfficer: 60,
+    retireWarnMonths: 12,
     org1: 'مديرية أمن الأفراد',
     org2: 'قسم أمن أفراد بغداد الكرخ',
   };
@@ -138,6 +144,13 @@
     const ds = (m.appointments || []).map((a) => a.date).filter(Boolean).sort();
     return m.appointDate || ds[0] || null;
   }
+  /* المدة الأصغرية (حد أقصى 90 يوم) تؤخر تاريخ بداية الخدمة: تعيين 20/7/2004 + 6 أيام = 26/7/2004 */
+  const MINOR_MAX = 90;
+  function minorDays(m) { return Math.min(MINOR_MAX, parseInt(m.minor && m.minor.days, 10) || 0); }
+  function startDate(m) {
+    const a = firstAppointDate(m);
+    return a && minorDays(m) ? addYMD(a, 0, 0, minorDays(m)) : a;
+  }
   function currentRank(m, settings) {
     const ps = sortedPromotions(m);
     if (ps.length) return ps[ps.length - 1].rank;
@@ -146,7 +159,7 @@
   function lastRankDate(m) {
     const ps = sortedPromotions(m);
     if (ps.length) return ps[ps.length - 1].date;
-    return firstAppointDate(m);
+    return startDate(m);
   }
   function penaltyMonths(m, since) {
     return (m.penalties || [])
@@ -167,7 +180,7 @@
   const isZero = (p) => !p.y && !p.m && !p.d;
   /* الخدمة: من تاريخ التعيين لغاية اليوم + القدم = الخدمة الفعلية */
   function serviceInfo(m, asOf) {
-    const from = firstAppointDate(m);
+    const from = startDate(m);
     const to = asOf || todayISO();
     const q = qadamTotal(m);
     if (!from) return { from: null, service: null, qadam: q, actual: null };
@@ -201,7 +214,7 @@
     const rows = promoQadam(m);
     const ps = sortedPromotions(m);
     let carry = 0;
-    let from = firstAppointDate(m);
+    let from = startDate(m);
     let rowI = 0;
     const steps = [];
     for (const p of ps) {
@@ -248,6 +261,24 @@
   function cycleDate(settings, year, cycle) {
     return cycle === 'jan' ? `${year}-01-${pad(settings.cycles.janDay)}` : `${year}-07-${pad(settings.cycles.julDay)}`;
   }
+  /* التقاعد: تاريخ الميلاد + سن التقاعد + مدد التمديد */
+  function retirementInfo(m, settings, asOf) {
+    if (!m.birthDate) return null;
+    const today = asOf || todayISO();
+    const cur = currentRank(m, settings);
+    const officer = groupOf(settings.ranks[rankIndex(settings, cur)]) === 'officer';
+    const age = +(officer ? settings.retireAgeOfficer : settings.retireAgeNco) || 60;
+    let ey = 0, em = 0;
+    for (const x of m.extensions || []) { ey += parseInt(x.years, 10) || 0; em += parseInt(x.months, 10) || 0; }
+    const base = addPeriod(m.birthDate, age, 0);
+    const date = addPeriod(base, ey, em);
+    const past = date <= today;
+    const rem = past ? diffYMD(date, today) : diffYMD(today, date);
+    const remMonths = rem.y * 12 + rem.m;
+    const warn = +settings.retireWarnMonths || 0;
+    const level = past ? 'past' : (remMonths < warn || (remMonths === warn && rem.d === 0)) ? 'soon' : 'ok';
+    return { age, ageNow: diffYMD(m.birthDate, today), base, date, ext: { y: ey + Math.floor(em / 12), m: em % 12, d: 0 }, past, rem, remMonths, level, officer };
+  }
   function isActive(m) { return !m.status || m.status === STATUSES[0]; }
 
   /* group: 'all' | 'low' (أقل من رتبة الفصل) | 'high' (رتبة الفصل فما فوق) | اسم رتبة */
@@ -279,7 +310,7 @@
   }
 
   const api = {
-    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, groupOf, GROUPS, OFFICER_RANKS,
+    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, groupOf, GROUPS, OFFICER_RANKS,
     DEFAULT_SETTINGS, STATUSES, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };

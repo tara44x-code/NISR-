@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const { Store } = require('./src/store');
 const { buildXlsx } = require('./src/xlsx');
-const { buildWord } = require('./src/word');
+const { buildWord, buildListWord } = require('./src/word');
 
 // المجلد المحمول: بجانب ملف exe (عند التشغيل من الفلاشة)
 const baseDir = process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : __dirname);
@@ -94,6 +94,14 @@ ipcMain.handle('export:word', guard(async (_e, members, settings, name) => {
   const file = await askSave(name || 'استمارات المنتسبين.docx', [{ name: 'Word', extensions: ['docx'] }]);
   if (!file) return null;
   fs.writeFileSync(file, await buildWord(members, settings, logo()));
+  shell.showItemInFolder(file);
+  return file;
+}));
+
+ipcMain.handle('export:wordList', guard(async (_e, title, headers, rows, settings, name) => {
+  const file = await askSave(name || 'قائمة.docx', [{ name: 'Word', extensions: ['docx'] }]);
+  if (!file) return null;
+  fs.writeFileSync(file, await buildListWord(title, headers, rows, settings, logo()));
   shell.showItemInFolder(file);
   return file;
 }));

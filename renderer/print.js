@@ -52,6 +52,7 @@
       ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
       ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]],
       ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+      ['المواليد / الإحالة للتقاعد', (() => { const r = L.retirementInfo(m, settings); return r ? `${L.fmtDate(m.birthDate)} — الإحالة ${L.fmtDate(r.date)}${r.ext.y || r.ext.m ? ` (تمديد ${L.fmtYMD(r.ext)})` : ''}` : ''; })()],
       ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
     ];
     let h = `<div class="page">${header(settings, logo, 'استمارة معلومات المنتسب')}
@@ -73,6 +74,14 @@
     if ((m.penalties || []).length) {
       h += sec('العقوبات المؤخرة للترقية', 4, ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
         m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)]), [7, 53, 20, 20]);
+    }
+    if (L.minorDays(m)) {
+      const mi = m.minor || {};
+      h += sec('المدة الأصغرية', 4, ['المدة', 'جهة إصدار الكتاب', 'رقم الكتاب', 'التاريخ'], [[`${L.minorDays(m)} يوم`, mi.issuer, mi.bookNo, L.fmtDate(mi.date)]], [20, 40, 20, 20]);
+    }
+    if ((m.extensions || []).length) {
+      h += sec('تمديد الخدمة', 6, ['ت', 'المدة', 'الجهة', 'رقم الأمر', 'التاريخ', 'السبب'],
+        m.extensions.map((x, i) => [i + 1, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: 0 }), x.issuer, x.orderNo, L.fmtDate(x.date), x.reason]), [6, 14, 26, 14, 14, 26]);
     }
     if ((m.qadam || []).length) {
       h += sec('القدم الممنوح', 5, ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],

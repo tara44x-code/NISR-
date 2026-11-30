@@ -1,7 +1,7 @@
 /* تصدير استمارات المنتسبين إلى Word */
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType,
-  ShadingType, ImageRun, VerticalAlign, BorderStyle, PageBreak,
+  ShadingType, ImageRun, VerticalAlign, BorderStyle, PageBreak, PageOrientation,
 } = require('docx');
 const L = require('../renderer/logic.js');
 
@@ -66,6 +66,10 @@ function dataUrlToImage(dataUrl) {
 }
 const orDash = (rows, n) => (rows.length ? rows : [Array(n).fill('')]);
 
+function retTxt(m, settings) {
+  const r = L.retirementInfo(m, settings);
+  return r ? `${L.fmtDate(m.birthDate)} — الإحالة ${L.fmtDate(r.date)}${r.ext.y || r.ext.m ? ` (تمديد ${L.fmtYMD(r.ext)})` : ''}` : '';
+}
 function memberBlocks(m, settings, logo) {
   const info = L.nextPromotion(m, settings);
   const a = m.address || {};
@@ -82,10 +86,11 @@ function memberBlocks(m, settings, logo) {
   // المعلومات الشخصية + الصورة
   const img = dataUrlToImage(m.photoData);
   const sv = L.serviceInfo(m);
-  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 7 });
+  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 8 });
   const pRows = [
     ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
     ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+    ['المواليد / الإحالة للتقاعد', retTxt(m, settings)],
     ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
   ];
   const personal = [new TableRow({ children: [cell('المعلومات الشخصية', FULL, { span: 3, fill: NAVY, bold: true, color: 'FFFFFF', size: 23 })] })];
@@ -111,6 +116,14 @@ function memberBlocks(m, settings, logo) {
     blocks.push(...section('العقوبات المؤخرة للترقية', [700, 5100, 2200, 2200], ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
       m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)])));
   }
+  if (L.minorDays(m)) {
+    const mi = m.minor || {};
+    blocks.push(...section('المدة الأصغرية', [2500, 3200, 2200, 2300], ['المدة', 'جهة إصدار الكتاب', 'رقم الكتاب', 'التاريخ'], [[`${L.minorDays(m)} يوم`, mi.issuer, mi.bookNo, L.fmtDate(mi.date)]]));
+  }
+  if ((m.extensions || []).length) {
+    blocks.push(...section('تمديد الخدمة', [600, 1500, 2300, 1400, 1600, 2800], ['ت', 'المدة', 'الجهة', 'رقم الأمر', 'التاريخ', 'السبب'],
+      m.extensions.map((x, i) => [i + 1, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: 0 }), x.issuer, x.orderNo, L.fmtDate(x.date), x.reason])));
+  }
   if ((m.qadam || []).length) {
     blocks.push(...section('القدم الممنوح', [700, 3900, 2100, 1700, 1800], ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
       m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])
@@ -133,4 +146,24 @@ async function buildWord(members, settings, logo) {
   return Packer.toBuffer(doc);
 }
 
-module.exports = { buildWord };
+/* قائمة (جدول) بصفحات أفقية — للتقاعد والمستحقين */
+async function buildListWord(title, headers, rows, settings, logo) {
+  const W = 15000;
+  const widths = headers.map((h, i) => (i === 0 ? 600 : Math.round((W - 600) / (headers.length - 1))));
+  const logoRun = logo ? new ImageRun({ type: 'png', data: logo, transformation: { width: 64, height: 65 } }) : null;
+  const head = table([W - 2400, 2400], [new TableRow({ children: [
+    cell([para(settings.org1, { bold: true, size: 24, color: NAVY, align: AlignmentType.RIGHT }), para(settings.org2, { bold: true, size: 20, color: NAVY, align: AlignmentType.RIGHT }), para(`التاريخ: ${L.fmtDate(L.todayISO())}`, { size: 18, align: AlignmentType.RIGHT })], W - 2400, { noBorder: true }),
+    cell([new Paragraph({ alignment: AlignmentType.LEFT, children: logoRun ? [logoRun] : [] })], 2400, { noBorder: true }),
+  ] })], { noBorder: true });
+  const tRows = [new TableRow({ tableHeader: true, children: headers.map((h, i) => cell(h, widths[i], { fill: NAVY, bold: true, color: 'FFFFFF', size: 19 })) })]
+    .concat(rows.map((r) => new TableRow({ cantSplit: true, children: r.map((v, i) => cell(String(v ?? '').split('\n').map((t) => para(t, { size: 18 })), widths[i])) })));
+  const sig = table([W / 3, W / 3, W / 3].map(Math.round), [new TableRow({ children: ['المنظم', 'المدقق', 'مدير القسم'].map((t) => cell(t, Math.round(W / 3), { noBorder: true, bold: true })) })], { noBorder: true });
+  const doc = new Document({
+    styles: { default: { document: { run: { font: FONT, size: 20 } } } },
+    sections: [{ properties: { page: { size: { width: 11906, height: 16838, orientation: PageOrientation.LANDSCAPE }, margin: { top: 600, bottom: 600, left: 600, right: 600 } } },
+      children: [head, para(title, { bold: true, size: 30, color: NAVY, before: 120, after: 160 }), table(widths, tRows), para('', { after: 400 }), sig] }],
+  });
+  return Packer.toBuffer(doc);
+}
+
+module.exports = { buildWord, buildListWord };

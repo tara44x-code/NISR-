@@ -82,4 +82,19 @@ const ns = L.normalizeSettings({ ranks: [{ name: 'شرطي', years: 0 }, { name:
 assert.strictEqual(ns.ranks.length, 11); assert.strictEqual(ns.ranks[0].group, 'nco');
 assert.strictEqual(L.eligibleList([mq], S, 2028, 'jul', 'all').length, 1);
 assert.strictEqual(L.eligibleList([mq], S, 2028, 'jan', 'all').length, 0);
+// المدة الأصغرية: تعيين 20/7/2004 + 6 أيام => بداية 26/7/2004
+const mn = { appointments: [{ date: '2004-07-20' }], minor: { days: '6' } };
+assert.strictEqual(L.startDate(mn), '2004-07-26');
+assert.strictEqual(L.nextPromotion(mn, S).due, '2005-07-26');
+assert.strictEqual(L.startDate({ appointments: [{ date: '2004-07-20' }], minor: { days: '200' } }), '2004-10-18'); // حد أقصى 90
+// التقاعد
+const rt = { birthDate: '1967-03-01', extensions: [{ years: 3 }] };
+let ri = L.retirementInfo(rt, S, '2026-11-30');
+assert.strictEqual(ri.date, '2030-03-01'); assert.strictEqual(ri.level, 'ok');
+ri = L.retirementInfo({ birthDate: '1967-03-01' }, S, '2026-11-30');
+assert.strictEqual(ri.date, '2027-03-01'); assert.strictEqual(ri.level, 'soon'); assert.strictEqual(ri.remMonths, 3);
+assert.strictEqual(L.retirementInfo({ birthDate: '1960-01-01' }, S, '2026-11-30').level, 'past');
+assert.deepStrictEqual(L.diffYMD('2026-11-30', '2027-03-01'), { y: 0, m: 3, d: 1 });
+assert.deepStrictEqual(L.diffYMD('2026-01-31', '2026-03-01'), { y: 0, m: 1, d: 1 });
+assert.deepStrictEqual(L.diffYMD('2024-02-29', '2025-02-28'), { y: 0, m: 11, d: 30 });
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');
