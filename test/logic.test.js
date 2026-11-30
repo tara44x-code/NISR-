@@ -73,13 +73,13 @@ assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'نقيب', date: '202
 assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'نقيب', date: '2024-01-09' }] }, S).due, '2028-01-09');
 assert.strictEqual(L.nextPromotion({ startRank: 'ملازم', appointments: [{ date: '2025-07-14' }] }, S).next, 'ملازم أول');
 assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'مفوض د1', date: '2024-01-09' }] }, S).next, null);
-assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'فريق', date: '2024-01-09' }] }, S).next, null);
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'فريق أول', date: '2024-01-09' }] }, S).next, null);
 const off = { promotions: [{ rank: 'نقيب', date: '2024-01-09' }] };
 assert.strictEqual(L.eligibleList([off, m2], S, 2029, 'jan', 'officer').length, 1);
 assert.strictEqual(L.eligibleList([off, m2], S, 2029, 'jan', 'high').length, 1);
 // إعدادات قديمة بدون رتب الضباط
 const ns = L.normalizeSettings({ ranks: [{ name: 'شرطي', years: 0 }, { name: 'ش.اول', years: 1 }] });
-assert.strictEqual(ns.ranks.length, 11); assert.strictEqual(ns.ranks[0].group, 'nco');
+assert.strictEqual(ns.ranks.length, 22); assert.strictEqual(ns.ranks[0].group, 'nco');
 assert.strictEqual(L.eligibleList([mq], S, 2028, 'jul', 'all').length, 1);
 assert.strictEqual(L.eligibleList([mq], S, 2028, 'jan', 'all').length, 0);
 // المدة الأصغرية: تعيين 20/7/2004 + 6 أيام => بداية 26/7/2004
@@ -100,4 +100,17 @@ assert.deepStrictEqual(L.diffYMD('2024-02-29', '2025-02-28'), { y: 0, m: 11, d: 
 const cp = L.completeness({ name: 'علي', statNo: '1', idNo: '5', unit: 'قسم' }, S);
 assert.ok(cp.pct > 0 && cp.pct < 100); assert.ok(cp.missing.includes('الصورة'));
 assert.strictEqual(L.normName('أحمد  عليّ  جاسم'), L.normName('احمد علي جاسم'));
+// الصنف والموظفين المدنيين والعلاوات
+assert.ok(S.ranks.some((r) => r.name === 'فريق أول'));
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'فريق', date: '2020-01-09' }] }, S).next, 'فريق أول');
+assert.strictEqual(L.nextPromotion({ category: 'civil', startRank: 'موظف د10', appointments: [{ date: '2020-03-01' }] }, S).next, 'موظف د9');
+assert.strictEqual(L.nextPromotion({ promotions: [{ rank: 'موظف د1', date: '2020-01-09' }] }, S).next, null);
+const ct = { category: 'contract', appointments: [{ date: '2020-01-01' }] };
+assert.strictEqual(L.currentRank(ct, S), 'شرطي عقد'); assert.strictEqual(L.nextPromotion(ct, S).next, null); assert.strictEqual(L.allowanceInfo(ct, S), null);
+const al = { promotions: [{ rank: 'عريف', date: '2024-07-14' }], allowances: [{ num: 1, date: '2025-07-14' }, { num: 5, date: '2020-01-01' }] };
+let ai = L.allowanceInfo(al, S);
+assert.strictEqual(ai.count, 1); assert.strictEqual(ai.nextLabel, 'العلاوة الثانية'); assert.strictEqual(ai.due, '2026-07-14');
+assert.strictEqual(L.eligibleAllowances([al], S, '2026-07-31', 'all').length, 1);
+assert.strictEqual(L.eligibleAllowances([al], S, '2026-07-31', 'officer').length, 0);
+assert.strictEqual(L.categoryOf({ startRank: 'نقيب' }, S), 'officer');
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

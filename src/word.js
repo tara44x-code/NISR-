@@ -86,9 +86,10 @@ function memberBlocks(m, settings, logo) {
   // المعلومات الشخصية + الصورة
   const img = dataUrlToImage(m.photoData);
   const sv = L.serviceInfo(m);
-  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 9 });
+  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 11 });
   const pRows = [
-    ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
+    ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الصنف / المنصب', [L.CATEGORIES[L.categoryOf(m, settings)], m.position].filter(Boolean).join(' — ')], ['الرتبة / الدرجة الحالية', info.current],
+    ['العلاوات بالرتبة الحالية', (() => { const a = L.allowanceInfo(m, settings); return a ? `${a.count}${a.nextLabel ? ` — القادمة ${a.nextLabel} في ${L.fmtDate(a.due)}` : ''}` : '—'; })()],
     ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
     ['المواليد / الإحالة للتقاعد', retTxt(m, settings)],
     ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
@@ -103,8 +104,12 @@ function memberBlocks(m, settings, logo) {
 
   blocks.push(...section('أوامر التعيين', [700, 2600, 2400, 4500], ['ت', 'رقم الأمر', 'تاريخ الأمر', 'جهة الإصدار'],
     orDash((m.appointments || []).map((x, i) => [i + 1, x.no, L.fmtDate(x.date), x.issuer]), 4)));
-  blocks.push(...section('الترقيات', [700, 3300, 2900, 3300], ['ت', 'الرتبة', 'رقم الأمر', 'التاريخ'],
-    orDash(L.sortedPromotions(m).map((x, i) => [i + 1, x.rank, x.no, L.fmtDate(x.date)]), 4)));
+  blocks.push(...section('الترقيات', [700, 2700, 2900, 1900, 2000], ['ت', 'الرتبة / الدرجة', 'جهة الإصدار', 'رقم الأمر', 'التاريخ'],
+    orDash(L.sortedPromotions(m).map((x, i) => [i + 1, x.rank, x.issuer, x.no, L.fmtDate(x.date)]), 5)));
+  if ((m.allowances || []).length) {
+    blocks.push(...section('العلاوات', [700, 2700, 2900, 1900, 2000], ['ت', 'العلاوة', 'الجهة', 'الرقم', 'التاريخ'],
+      L.sortedAllowances(m).map((x, i) => [i + 1, 'العلاوة ' + L.ORDINALS[(+x.num || 1) - 1], x.issuer, x.orderNo, L.fmtDate(x.date)])));
+  }
   blocks.push(...section('عنوان السكن', [2550, 2550, 2550, 2550], ['المحافظة', 'القضاء', 'الحي', 'محلة'], [[a.gov, a.district, a.hay, a.mahalla]]));
   blocks.push(table([2550, 2550, 2550, 2550], [
     new TableRow({ children: ['زقاق', 'دار / شقة', 'الرقم', 'العمارة'].map((h) => cell(h, 2550, { fill: LAB, bold: true })) }),

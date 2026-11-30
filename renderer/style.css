@@ -193,7 +193,8 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .rowline { display: grid; gap: 10px; align-items: end; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .02); border: 1px solid rgba(255, 255, 255, .05); animation: rise .3s both; }
 .rowline .idx, .rank-row .idx { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #001018; background: linear-gradient(135deg, var(--cyan), var(--cyan2)); box-shadow: var(--glow); margin-bottom: 4px; }
 .r-app { grid-template-columns: 34px 1fr 1fr 2fr 40px; }
-.r-pro { grid-template-columns: 34px 1.4fr 1fr 1fr 40px; }
+.r-pro { grid-template-columns: 34px 1.3fr 1.3fr .9fr 1fr 40px; }
+.r-alw { grid-template-columns: 34px 1.3fr 1.5fr .9fr 1fr 40px; }
 .r-dir { grid-template-columns: 34px 2fr 1fr 1fr 1fr 40px; }
 .r-pen { grid-template-columns: 34px 2fr 1fr 1fr 40px; }
 .r-trf { grid-template-columns: 34px 1.3fr 1.3fr .8fr 1fr 1.3fr 40px; }

@@ -84,9 +84,15 @@
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   }
 
-  const OFFICER_RANKS = ['ملازم', 'ملازم أول', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق']
+  const OFFICER_RANKS = ['ملازم', 'ملازم أول', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول']
     .map((name, i) => ({ name, years: i === 0 ? 0 : 4, group: 'officer' }));
-  const GROUPS = { nco: 'المراتب', officer: 'الضباط' };
+  const CIVIL_RANKS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n, i) => ({ name: `موظف د${n}`, years: i === 0 ? 0 : 4, group: 'civil' }));
+  const GROUPS = { nco: 'المراتب', officer: 'الضباط', civil: 'الموظفين المدنيين' };
+  /* صنف المنتسب */
+  const CATEGORIES = { nco: 'منتسب (مراتب)', officer: 'ضابط', civil: 'موظف مدني', contract: 'شرطي عقد' };
+  const CONTRACT_RANK = 'شرطي عقد';
+  const ORDINALS = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة', 'الحادية عشرة', 'الثانية عشرة', 'الثالثة عشرة', 'الرابعة عشرة', 'الخامسة عشرة', 'السادسة عشرة', 'السابعة عشرة', 'الثامنة عشرة', 'التاسعة عشرة', 'العشرون'];
+  const MAX_ALLOWANCES = 20;
   const DEFAULT_SETTINGS = {
     ranks: [
       { name: 'شرطي', years: 0 },
@@ -102,12 +108,14 @@
       { name: 'مفوض د3', years: 3 },
       { name: 'مفوض د2', years: 3 },
       { name: 'مفوض د1', years: 3 },
-    ].map((r) => ({ ...r, group: 'nco' })).concat(OFFICER_RANKS),
+    ].map((r) => ({ ...r, group: 'nco' })).concat(OFFICER_RANKS, CIVIL_RANKS),
     cycles: { janDay: 9, julDay: 14 },
     groupSplitRank: 'عريف',
     autoLockMinutes: 10,
     retireAgeNco: 60,
     retireAgeOfficer: 60,
+    retireAgeCivil: 60,
+    allowanceYears: { nco: 1, officer: 1, civil: 1 },
     retireWarnMonths: 12,
     requiredFields: ['photo', 'idNo', 'birthDate', 'appointDate', 'rankDate', 'address', 'unit'],
     org1: 'مديرية أمن الأفراد',
@@ -135,6 +143,12 @@
     out.cycles = { ...DEFAULT_SETTINGS.cycles, ...(out.cycles || {}) };
     out.ranks = (out.ranks || DEFAULT_SETTINGS.ranks).map((r) => ({ ...r, group: groupOf(r) }));
     if (!out.ranks.some((r) => r.group === 'officer')) out.ranks = out.ranks.concat(OFFICER_RANKS.filter((o) => !out.ranks.some((r) => r.name === o.name)));
+    if (!out.ranks.some((r) => r.name === 'فريق أول')) {
+      const i = out.ranks.findIndex((r) => r.name === 'فريق');
+      if (i >= 0) out.ranks.splice(i + 1, 0, { name: 'فريق أول', years: 4, group: 'officer' });
+    }
+    if (!out.ranks.some((r) => r.group === 'civil')) out.ranks = out.ranks.concat(CIVIL_RANKS.filter((o) => !out.ranks.some((r) => r.name === o.name)));
+    out.allowanceYears = { ...DEFAULT_SETTINGS.allowanceYears, ...(out.allowanceYears || {}) };
     return out;
   }
 
@@ -152,7 +166,15 @@
     const a = firstAppointDate(m);
     return a && minorDays(m) ? addYMD(a, 0, 0, minorDays(m)) : a;
   }
+  /* الصنف: محفوظ بالاستمارة، أو يُستنتج من فئة الرتبة */
+  function categoryOf(m, settings) {
+    if (m.category && CATEGORIES[m.category]) return m.category;
+    const r = settings.ranks[rankIndex(settings, m.startRank)] || settings.ranks[rankIndex(settings, (sortedPromotions(m).pop() || {}).rank)];
+    return r ? groupOf(r) : 'nco';
+  }
+  const ranksOfCategory = (settings, cat) => settings.ranks.filter((r) => groupOf(r) === cat);
   function currentRank(m, settings) {
+    if (m.category === 'contract') return CONTRACT_RANK;
     const ps = sortedPromotions(m);
     if (ps.length) return ps[ps.length - 1].rank;
     return m.startRank || settings.ranks[0].name;
@@ -267,8 +289,9 @@
     if (!m.birthDate) return null;
     const today = asOf || todayISO();
     const cur = currentRank(m, settings);
-    const officer = groupOf(settings.ranks[rankIndex(settings, cur)]) === 'officer';
-    const age = +(officer ? settings.retireAgeOfficer : settings.retireAgeNco) || 60;
+    const cat = categoryOf(m, settings);
+    const officer = cat === 'officer';
+    const age = +(cat === 'officer' ? settings.retireAgeOfficer : cat === 'civil' ? settings.retireAgeCivil : settings.retireAgeNco) || 60;
     let ey = 0, em = 0;
     for (const x of m.extensions || []) { ey += parseInt(x.years, 10) || 0; em += parseInt(x.months, 10) || 0; }
     const base = addPeriod(m.birthDate, age, 0);
@@ -303,6 +326,27 @@
   function normName(s) {
     return String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
   }
+  /* العلاوات: تنعد ضمن الرتبة الحالية (من تاريخ نيلها)، كل X سنة حسب الصنف، حد أقصى 20 */
+  function sortedAllowances(m) {
+    return (m.allowances || []).filter((a) => a.date).slice().sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function allowanceInfo(m, settings) {
+    const cat = categoryOf(m, settings);
+    if (cat === 'contract') return null;
+    const from = lastRankDate(m);
+    const inRank = sortedAllowances(m).filter((a) => !from || a.date >= from);
+    const count = inRank.length;
+    const years = +(settings.allowanceYears || {})[cat] || 1;
+    const base = inRank.length ? inRank[inRank.length - 1].date : from;
+    const nextNum = count < MAX_ALLOWANCES ? count + 1 : null;
+    const due = nextNum && base ? addPeriod(base, years, 0) : null;
+    return { cat, count, list: inRank, nextNum, nextLabel: nextNum ? `العلاوة ${ORDINALS[nextNum - 1]}` : null, due, years };
+  }
+  function eligibleAllowances(members, settings, upto, cat) {
+    return members.filter(isActive).map((m) => ({ m, a: allowanceInfo(m, settings) }))
+      .filter(({ a }) => a && a.due && a.due <= upto && (!cat || cat === 'all' || a.cat === cat))
+      .sort((x, y) => x.a.due.localeCompare(y.a.due));
+  }
   function isActive(m) { return !m.status || m.status === STATUSES[0]; }
 
   /* group: 'all' | 'low' (أقل من رتبة الفصل) | 'high' (رتبة الفصل فما فوق) | اسم رتبة */
@@ -319,6 +363,7 @@
         if (!group || group === 'all') return true;
         if (group === 'officer') return g === 'officer';
         if (group === 'nco') return g === 'nco';
+        if (group === 'civil') return g === 'civil';
         if (group === 'low') return g === 'nco' && ni < split;
         if (group === 'high') return g === 'nco' && ni >= split;
         return info.next === group;
@@ -334,7 +379,7 @@
   }
 
   const api = {
-    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, FIELD_CHECKS, completeness, normName, groupOf, GROUPS, OFFICER_RANKS,
+    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, FIELD_CHECKS, completeness, normName, groupOf, GROUPS, OFFICER_RANKS, CIVIL_RANKS, CATEGORIES, CONTRACT_RANK, ORDINALS, MAX_ALLOWANCES, categoryOf, ranksOfCategory, allowanceInfo, eligibleAllowances, sortedAllowances,
     DEFAULT_SETTINGS, STATUSES, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };

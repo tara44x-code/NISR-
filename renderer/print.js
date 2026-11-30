@@ -49,7 +49,8 @@
     const photo = m.photoData ? `<img src="${m.photoData}">` : '<div class="ph">الصورة</div>';
     const sv = L.serviceInfo(m);
     const prow = [
-      ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
+      ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الصنف / المنصب', [L.CATEGORIES[L.categoryOf(m, settings)], m.position].filter(Boolean).join(' — ')], ['الرتبة / الدرجة الحالية', info.current],
+      ['العلاوات بالرتبة الحالية', (() => { const a = L.allowanceInfo(m, settings); return a ? `${a.count}${a.nextLabel ? ` — القادمة ${a.nextLabel} في ${L.fmtDate(a.due)}` : ''}` : '—'; })()],
       ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.STATUSES[0]],
       ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
       ['المواليد / الإحالة للتقاعد', (() => { const r = L.retirementInfo(m, settings); return r ? `${L.fmtDate(m.birthDate)} — الإحالة ${L.fmtDate(r.date)}${r.ext.y || r.ext.m ? ` (تمديد ${L.fmtYMD(r.ext)})` : ''}` : ''; })()],
@@ -62,8 +63,10 @@
       </tbody></table>`;
     h += sec('أوامر التعيين', 4, ['ت', 'رقم الأمر', 'تاريخ الأمر', 'جهة الإصدار'],
       pad((m.appointments || []).map((x, i) => [i + 1, x.no, L.fmtDate(x.date), x.issuer]), 4), [7, 25, 23, 45]);
-    h += sec('الترقيات', 4, ['ت', 'الرتبة', 'رقم الأمر', 'التاريخ'],
-      pad(L.sortedPromotions(m).map((x, i) => [i + 1, x.rank, x.no, L.fmtDate(x.date)]), 4), [7, 33, 30, 30]);
+    h += sec('الترقيات', 5, ['ت', 'الرتبة / الدرجة', 'جهة الإصدار', 'رقم الأمر', 'التاريخ'],
+      pad(L.sortedPromotions(m).map((x, i) => [i + 1, x.rank, x.issuer, x.no, L.fmtDate(x.date)]), 5), [7, 25, 28, 20, 20]);
+    if ((m.allowances || []).length) h += sec('العلاوات', 5, ['ت', 'العلاوة', 'الجهة', 'الرقم', 'التاريخ'],
+      L.sortedAllowances(m).map((x, i) => [i + 1, 'العلاوة ' + L.ORDINALS[(+x.num || 1) - 1], x.issuer, x.orderNo, L.fmtDate(x.date)]), [7, 25, 28, 20, 20]);
     h += `<table class="sec"><thead><tr><th class="s" colspan="4">عنوان السكن</th></tr></thead><tbody>
       <tr>${['المحافظة', 'القضاء', 'الحي', 'محلة'].map((x) => `<td class="lab">${x}</td>`).join('')}</tr>
       <tr>${[a.gov, a.district, a.hay, a.mahalla].map((x) => `<td>${e(x) || '&nbsp;'}</td>`).join('')}</tr>
