@@ -11,6 +11,7 @@ class Store {
     this.file = path.join(dir, 'nisr-data.json');
     this.photos = path.join(dir, 'photos');
     this.backups = path.join(dir, 'backups');
+    this.logoFile = path.join(dir, 'logo.png');
     for (const d of [dir, this.photos, this.backups]) fs.mkdirSync(d, { recursive: true });
   }
   static hash(pw) { return crypto.createHash('sha256').update('NISR::' + String(pw)).digest('hex'); }
@@ -102,7 +103,8 @@ class Store {
     for (const f of fs.readdirSync(this.photos)) {
       if (f.endsWith('.jpg')) photos[f.slice(0, -4)] = fs.readFileSync(path.join(this.photos, f)).toString('base64');
     }
-    return JSON.stringify({ nisrBackup: 1, createdAt: new Date().toISOString(), data, photos });
+    const logo = fs.existsSync(this.logoFile) ? fs.readFileSync(this.logoFile).toString('base64') : null;
+    return JSON.stringify({ nisrBackup: 1, createdAt: new Date().toISOString(), unit: data.settings && data.settings.org2, data, photos, logo });
   }
   importBackup(text, silent) {
     const b = JSON.parse(text);
@@ -110,6 +112,7 @@ class Store {
     if (!silent && fs.existsSync(this.file)) fs.copyFileSync(this.file, path.join(this.backups, `before-restore-${Date.now()}.json`));
     this.writeMain(b.data);
     for (const [id, b64] of Object.entries(b.photos || {})) fs.writeFileSync(this.photoPath(id), Buffer.from(b64, 'base64'));
+    if (b.logo) fs.writeFileSync(this.logoFile, Buffer.from(b.logo, 'base64'));
     return b.data;
   }
 }

@@ -109,6 +109,7 @@
     retireAgeNco: 60,
     retireAgeOfficer: 60,
     retireWarnMonths: 12,
+    requiredFields: ['photo', 'idNo', 'birthDate', 'appointDate', 'rankDate', 'address', 'unit'],
     org1: 'مديرية أمن الأفراد',
     org2: 'قسم أمن أفراد بغداد الكرخ',
   };
@@ -279,6 +280,29 @@
     const level = past ? 'past' : (remMonths < warn || (remMonths === warn && rem.d === 0)) ? 'soon' : 'ok';
     return { age, ageNow: diffYMD(m.birthDate, today), base, date, ext: { y: ey + Math.floor(em / 12), m: em % 12, d: 0 }, past, rem, remMonths, level, officer };
   }
+  /* اكتمال المعلومات */
+  const FIELD_CHECKS = [
+    { key: 'photo', label: 'الصورة', ok: (m) => !!m.hasPhoto },
+    { key: 'idNo', label: 'رقم الهوية العسكرية', ok: (m) => !!m.idNo },
+    { key: 'birthDate', label: 'تاريخ الميلاد', ok: (m) => !!m.birthDate },
+    { key: 'appointDate', label: 'تاريخ التعيين', ok: (m) => !!firstAppointDate(m) },
+    { key: 'appointOrder', label: 'رقم أمر التعيين', ok: (m) => (m.appointments || []).some((a) => a.no) },
+    { key: 'rankDate', label: 'تاريخ نيل الرتبة', ok: (m) => !!lastRankDate(m) },
+    { key: 'address', label: 'عنوان السكن', ok: (m) => !!(m.address && m.address.gov && (m.address.district || m.address.hay)) },
+    { key: 'unit', label: 'المديرية / القسم', ok: (m) => !!m.unit },
+    { key: 'directorates', label: 'المديريات التي خدم بها', ok: (m) => (m.directorates || []).length > 0 },
+  ];
+  function completeness(m, settings) {
+    const req = FIELD_CHECKS.filter((f) => (settings.requiredFields || []).includes(f.key));
+    const base = [{ label: 'الاسم', ok: !!m.name }, { label: 'الرقم الإحصائي', ok: !!m.statNo }];
+    const all = base.concat(req.map((f) => ({ label: f.label, ok: f.ok(m) })));
+    const missing = all.filter((x) => !x.ok).map((x) => x.label);
+    return { pct: Math.round(((all.length - missing.length) / all.length) * 100), missing };
+  }
+  /* توحيد الأسماء للمقارنة (كشف التكرار) */
+  function normName(s) {
+    return String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+  }
   function isActive(m) { return !m.status || m.status === STATUSES[0]; }
 
   /* group: 'all' | 'low' (أقل من رتبة الفصل) | 'high' (رتبة الفصل فما فوق) | اسم رتبة */
@@ -310,7 +334,7 @@
   }
 
   const api = {
-    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, groupOf, GROUPS, OFFICER_RANKS,
+    toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, FIELD_CHECKS, completeness, normName, groupOf, GROUPS, OFFICER_RANKS,
     DEFAULT_SETTINGS, STATUSES, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };

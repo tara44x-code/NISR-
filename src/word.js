@@ -86,10 +86,10 @@ function memberBlocks(m, settings, logo) {
   // المعلومات الشخصية + الصورة
   const img = dataUrlToImage(m.photoData);
   const sv = L.serviceInfo(m);
-  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 8 });
+  const photoCell = cell([new Paragraph({ alignment: AlignmentType.CENTER, children: img ? [new ImageRun({ type: img.type, data: img.data, transformation: { width: img.w, height: img.h } })] : [run('الصورة', { color: '999999' })] })], 2200, { rowSpan: 9 });
   const pRows = [
     ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
-    ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+    ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
     ['المواليد / الإحالة للتقاعد', retTxt(m, settings)],
     ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
   ];
@@ -115,6 +115,9 @@ function memberBlocks(m, settings, logo) {
   if ((m.penalties || []).length) {
     blocks.push(...section('العقوبات المؤخرة للترقية', [700, 5100, 2200, 2200], ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
       m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)])));
+  }
+  if ((m.transfers || []).length) {
+    blocks.push(...section('سجل النقل', [600, 2600, 2600, 1300, 1400, 1700], ['ت', 'من', 'إلى', 'رقم الأمر', 'التاريخ', 'ملاحظة'], m.transfers.map((x, i) => [i + 1, x.from, x.to, x.orderNo, L.fmtDate(x.date), x.note])));
   }
   if (L.minorDays(m)) {
     const mi = m.minor || {};

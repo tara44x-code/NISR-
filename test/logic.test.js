@@ -97,4 +97,7 @@ assert.strictEqual(L.retirementInfo({ birthDate: '1960-01-01' }, S, '2026-11-30'
 assert.deepStrictEqual(L.diffYMD('2026-11-30', '2027-03-01'), { y: 0, m: 3, d: 1 });
 assert.deepStrictEqual(L.diffYMD('2026-01-31', '2026-03-01'), { y: 0, m: 1, d: 1 });
 assert.deepStrictEqual(L.diffYMD('2024-02-29', '2025-02-28'), { y: 0, m: 11, d: 30 });
+const cp = L.completeness({ name: 'علي', statNo: '1', idNo: '5', unit: 'قسم' }, S);
+assert.ok(cp.pct > 0 && cp.pct < 100); assert.ok(cp.missing.includes('الصورة'));
+assert.strictEqual(L.normName('أحمد  عليّ  جاسم'), L.normName('احمد علي جاسم'));
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

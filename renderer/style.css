@@ -143,7 +143,7 @@ textarea { min-height: 80px; resize: vertical; }
 .btn.green:hover { box-shadow: 0 0 14px rgba(43, 255, 154, .6); }
 .btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 9px; }
 .btn.icon { padding: 6px 9px; }
-.row-actions { display: flex; gap: 6px; justify-content: center; }
+.row-actions { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; max-width: 130px; margin: auto; }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .toolbar input, .toolbar select { width: auto; min-width: 160px; }
 .search { position: relative; }
@@ -196,6 +196,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .r-pro { grid-template-columns: 34px 1.4fr 1fr 1fr 40px; }
 .r-dir { grid-template-columns: 34px 2fr 1fr 1fr 1fr 40px; }
 .r-pen { grid-template-columns: 34px 2fr 1fr 1fr 40px; }
+.r-trf { grid-template-columns: 34px 1.3fr 1.3fr .8fr 1fr 1.3fr 40px; }
 .r-ext { grid-template-columns: 34px .5fr .5fr 1.4fr .8fr 1fr 1.4fr 40px; }
 .ro.red { color: var(--red); border-color: rgba(255, 59, 107, .6); background: rgba(255, 59, 107, .08); box-shadow: 0 0 10px rgba(255, 59, 107, .35); }
 .ro.green { color: var(--green); border-color: rgba(43, 255, 154, .45); background: rgba(43, 255, 154, .05); }

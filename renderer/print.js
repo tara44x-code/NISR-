@@ -50,7 +50,7 @@
     const sv = L.serviceInfo(m);
     const prow = [
       ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الرتبة الحالية', info.current],
-      ['رقم الهوية العسكرية', m.idNo], ['الحالة', m.status || L.STATUSES[0]],
+      ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.STATUSES[0]],
       ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
       ['المواليد / الإحالة للتقاعد', (() => { const r = L.retirementInfo(m, settings); return r ? `${L.fmtDate(m.birthDate)} — الإحالة ${L.fmtDate(r.date)}${r.ext.y || r.ext.m ? ` (تمديد ${L.fmtYMD(r.ext)})` : ''}` : ''; })()],
       ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
@@ -74,6 +74,9 @@
     if ((m.penalties || []).length) {
       h += sec('العقوبات المؤخرة للترقية', 4, ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
         m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)]), [7, 53, 20, 20]);
+    }
+    if ((m.transfers || []).length) {
+      h += sec('سجل النقل', 6, ['ت', 'من', 'إلى', 'رقم الأمر', 'التاريخ', 'ملاحظة'], m.transfers.map((x, i) => [i + 1, x.from, x.to, x.orderNo, L.fmtDate(x.date), x.note]), [6, 24, 24, 12, 14, 20]);
     }
     if (L.minorDays(m)) {
       const mi = m.minor || {};

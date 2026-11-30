@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { Store } = require('./src/store');
-const { buildXlsx } = require('./src/xlsx');
+const { buildXlsx, readXlsx } = require('./src/xlsx');
 const { buildWord, buildListWord } = require('./src/word');
 
 // المجلد المحمول: بجانب ملف exe (عند التشغيل من الفلاشة)
@@ -43,7 +43,9 @@ app.on('window-all-closed', () => { clearTimeout(mirrorTimer); try { store.write
 
 const guard = (fn) => async (...args) => { if (!unlocked) throw new Error('locked'); return fn(...args); };
 const stripHash = (d) => { const { passwordHash, ...rest } = d; return rest; };
-const logo = () => fs.readFileSync(path.join(__dirname, 'assets', 'logo-small.png'));
+// الشعار: المخصص (NISR-Data/logo.png) إن وجد، وإلا الافتراضي
+const logo = () => (store && fs.existsSync(store.logoFile) ? fs.readFileSync(store.logoFile) : fs.readFileSync(path.join(__dirname, 'assets', 'logo-small.png')));
+const logoUrl = () => 'data:image/png;base64,' + logo().toString('base64');
 
 ipcMain.handle('auth:login', (_e, pw) => {
   const ok = Store.hash(pw) === store.load().passwordHash;
@@ -68,7 +70,46 @@ ipcMain.handle('data:save', guard((_e, data) => {
   scheduleMirror();
   return true;
 }));
-ipcMain.handle('asset:logo', () => 'data:image/png;base64,' + logo().toString('base64'));
+ipcMain.handle('asset:logo', () => logoUrl());
+ipcMain.handle('logo:set', guard((_e, dataUrl) => {
+  const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl || '');
+  if (!m) return false;
+  fs.writeFileSync(store.logoFile, Buffer.from(m[1], 'base64'));
+  scheduleMirror();
+  return logoUrl();
+}));
+ipcMain.handle('logo:reset', guard(() => { if (fs.existsSync(store.logoFile)) fs.unlinkSync(store.logoFile); scheduleMirror(); return logoUrl(); }));
+
+// ===== توحيد الموقف: قراءة حزم المديريات (بدون الصور) والاحتفاظ بالصور مؤقتاً =====
+const mergeCache = new Map();
+ipcMain.handle('merge:read', guard(async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'اختر حزمة/حزم المديريات', properties: ['openFile', 'multiSelections'], filters: [{ name: 'NISR', extensions: ['nisr', 'json'] }] });
+  if (r.canceled) return null;
+  const out = [];
+  for (const f of r.filePaths) {
+    try {
+      const b = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (!b || !b.data || !Array.isArray(b.data.members)) throw new Error('ليس ملف نسر صالح');
+      const token = `${Date.now()}-${out.length}`;
+      mergeCache.set(token, b.photos || {});
+      out.push({ token, file: path.basename(f), unit: b.unit || (b.data.settings && b.data.settings.org2) || '', createdAt: b.createdAt, members: b.data.members });
+    } catch (err) { out.push({ file: path.basename(f), error: err.message }); }
+  }
+  return out;
+}));
+ipcMain.handle('merge:photo', guard((_e, token, srcKey, dstKey) => {
+  const ph = mergeCache.get(token);
+  if (!ph || !ph[srcKey]) return false;
+  fs.writeFileSync(store.photoPath(dstKey), Buffer.from(ph[srcKey], 'base64'));
+  scheduleMirror();
+  return true;
+}));
+ipcMain.handle('merge:done', guard(() => { mergeCache.clear(); return true; }));
+ipcMain.handle('excel:read', guard(async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'اختر ملف Excel', properties: ['openFile'], filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return { file: path.basename(r.filePaths[0]), rows: readXlsx(fs.readFileSync(r.filePaths[0])) };
+}));
 ipcMain.handle('data:path', guard(() => store.dir));
 ipcMain.handle('data:open', guard(() => shell.openPath(store.dir)));
 ipcMain.handle('data:info', guard(() => ({ dir: store.dir, mirror: store.mirror, restoredFrom: store.restoredFrom })));
@@ -131,9 +172,9 @@ ipcMain.handle('print:html', guard(async (_e, html) => {
   });
 }));
 
-ipcMain.handle('backup:export', guard(async () => {
+ipcMain.handle('backup:export', guard(async (_e, name) => {
   const d = new Date().toISOString().slice(0, 10);
-  const file = await askSave(`نسخة-نسر-${d}.nisr`, [{ name: 'NISR Backup', extensions: ['nisr'] }]);
+  const file = await askSave(name || `نسخة-نسر-${d}.nisr`, [{ name: 'NISR Backup', extensions: ['nisr'] }]);
   if (!file) return null;
   fs.writeFileSync(file, store.exportBackup(), 'utf8');
   return file;

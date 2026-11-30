@@ -118,4 +118,79 @@ ${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<me
   return zip(files);
 }
 
-module.exports = { buildXlsx, zip, crc32 };
+/* ===== قارئ xlsx بسيط: يرجع صفوف أول ورقة كمصفوفة نصوص ===== */
+function unzip(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 70000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('الملف ليس ملف Excel صالح (.xlsx)');
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const files = {};
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10);
+    const csize = buf.readUInt32LE(p + 20);
+    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32);
+    const off = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nlen).toString('utf8');
+    const lnlen = buf.readUInt16LE(off + 26), lxlen = buf.readUInt16LE(off + 28);
+    const data = buf.slice(off + 30 + lnlen + lxlen, off + 30 + lnlen + lxlen + csize);
+    files[name] = () => (method === 0 ? data : zlib.inflateRawSync(data));
+    p += 46 + nlen + xlen + clen;
+  }
+  return files;
+}
+const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
+const textOf = (xml) => unesc((xml.match(/<t[^>]*>([\s\S]*?)<\/t>/g) || []).map((t) => t.replace(/<t[^>]*>|<\/t>/g, '')).join(''));
+function colIndex(ref) { const l = ref.replace(/\d+/g, ''); let n = 0; for (const ch of l) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
+function readXlsx(buf) {
+  const files = unzip(buf);
+  const get = (n) => (files[n] ? files[n]().toString('utf8') : null);
+  const shared = [];
+  const ss = get('xl/sharedStrings.xml');
+  if (ss) for (const si of ss.match(/<si>[\s\S]*?<\/si>/g) || []) shared.push(textOf(si));
+  let sheetPath = 'xl/worksheets/sheet1.xml';
+  const wb = get('xl/workbook.xml'), rels = get('xl/_rels/workbook.xml.rels');
+  if (wb && rels) {
+    const rid = (wb.match(/<sheet [^>]*r:id="([^"]+)"/) || [])[1];
+    const target = rid && (rels.match(new RegExp(`<Relationship [^>]*Id="${rid}"[^>]*Target="([^"]+)"`)) || rels.match(new RegExp(`<Relationship [^>]*Target="([^"]+)"[^>]*Id="${rid}"`)) || [])[1];
+    if (target) sheetPath = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+  }
+  const sheet = get(sheetPath);
+  if (!sheet) throw new Error('لم يتم العثور على ورقة بيانات بالملف');
+  const rows = [];
+  for (const rm of sheet.match(/<row[^>]*>[\s\S]*?<\/row>|<row[^>]*\/>/g) || []) {
+    const rnum = +((rm.match(/<row[^>]* r="(\d+)"/) || [])[1] || rows.length + 1);
+    const row = [];
+    for (const cm of rm.match(/<c [^>]*\/>|<c [^>]*>[\s\S]*?<\/c>/g) || []) {
+      const attrs = cm.match(/<c ([^>]*?)\/?>/)[1];
+      const ref = (attrs.match(/r="([A-Z]+\d+)"/) || [])[1];
+      const t = (attrs.match(/ t="(\w+)"/) || [])[1];
+      const s = +((attrs.match(/ s="(\d+)"/) || [])[1] || 0);
+      const v = (cm.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+      let val = '';
+      if (t === 's') val = shared[+v] ?? '';
+      else if (t === 'inlineStr') val = textOf(cm);
+      else if (v !== undefined) val = t === 'str' || t === 'b' ? unesc(v) : { num: +v, style: s };
+      row[ref ? colIndex(ref) : row.length] = val;
+    }
+    rows[rnum - 1] = row;
+  }
+  // تحديد خلايا التاريخ من التنسيقات
+  const styles = get('xl/styles.xml') || '';
+  const customDate = new Set((styles.match(/<numFmt [^>]*>/g) || []).filter((x) => /[dy]/i.test((x.match(/formatCode="([^"]*)"/) || [])[1] || '') && !/General/i.test(x)).map((x) => +(x.match(/numFmtId="(\d+)"/) || [])[1]));
+  const xfs = ((styles.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/) || [])[1] || '').match(/<xf [^>]*>/g) || [];
+  const isDateStyle = xfs.map((x) => { const id = +((x.match(/numFmtId="(\d+)"/) || [])[1] || 0); return (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || customDate.has(id); });
+  return rows.map((r) => Array.from(r || [], (c) => {
+    if (c && typeof c === 'object') {
+      if (isDateStyle[c.style] && c.num > 0 && c.num < 80000) {
+        const d = new Date(Date.UTC(1899, 11, 30) + Math.round(c.num) * 86400000);
+        return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+      }
+      return Number.isInteger(c.num) ? String(c.num) : String(c.num);
+    }
+    return c == null ? '' : String(c);
+  }));
+}
+
+module.exports = { buildXlsx, readXlsx, zip, crc32 };

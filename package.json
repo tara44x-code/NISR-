@@ -1,7 +1,7 @@
 {
   "name": "nisr",
   "productName": "NISR",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "منظومة نسر لشؤون المنتسبين — مديرية أمن الأفراد / قسم أمن أفراد بغداد الكرخ",
   "main": "main.js",
   "author": "مهند سات لنك",
