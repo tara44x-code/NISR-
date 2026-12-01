@@ -90,7 +90,7 @@ function memberBlocks(m, settings, logo) {
   const pRows = [
     ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الصنف / المنصب', [L.CATEGORIES[L.categoryOf(m, settings)], m.position].filter(Boolean).join(' — ')], ['الرتبة / الدرجة الحالية', info.current],
     ['العلاوات بالرتبة الحالية', (() => { const a = L.allowanceInfo(m, settings); return a ? `${a.count}${a.nextLabel ? ` — القادمة ${a.nextLabel} في ${L.fmtDate(a.due)}` : ''}` : '—'; })()],
-    ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.STATUSES[0]], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
+    ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.ACTIVE], ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
     ['المواليد / الإحالة للتقاعد', retTxt(m, settings)],
     ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
   ];
@@ -136,6 +136,12 @@ function memberBlocks(m, settings, logo) {
     blocks.push(...section('القدم الممنوح', [700, 3900, 2100, 1700, 1800], ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
       m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])
         .concat([['', 'يطلب قدم (المتبقي بعد الترقية القادمة)', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : 'لا يوجد', '', '']])));
+  }
+  const xi = L.extraInfo(m, settings).filter(([, v]) => v);
+  if (xi.length) blocks.push(...section('معلومات إضافية', [3400, 6800], null, xi));
+  for (const x of L.extraSections(m)) {
+    const n = x.headers.length, w0 = 600, w = Math.floor((FULL - w0) / (n - 1));
+    blocks.push(...section(x.title, [w0, ...Array(n - 1).fill(w)], x.headers, x.rows.map((r) => r.map((v) => (v == null ? '' : String(v))))));
   }
   if (m.notes) blocks.push(...section('ملاحظات', [FULL], null, [[m.notes]]));
   return blocks;

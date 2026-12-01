@@ -172,11 +172,25 @@ ipcMain.handle('print:html', guard(async (_e, html) => {
   });
 }));
 
-ipcMain.handle('backup:export', guard(async (_e, name) => {
+ipcMain.handle('attach:add', guard(async (_e, id) => {
+  const r = await dialog.showOpenDialog(win, { title: 'اختر المرفقات', properties: ['openFile', 'multiSelections'], filters: [{ name: 'صور ومستندات', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx', 'tif', 'tiff'] }, { name: 'كل الملفات', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths.length) return [];
+  return store.addAttachments(id, r.filePaths);
+}));
+ipcMain.handle('attach:open', guard(async (_e, id, file) => {
+  const p = store.attachmentPath(id, file);
+  if (!fs.existsSync(p)) return false;
+  await shell.openPath(p);
+  return true;
+}));
+ipcMain.handle('attach:delete', guard((_e, id, file) => { store.deleteAttachment(id, file); return true; }));
+ipcMain.handle('attach:deleteAll', guard((_e, id) => { store.deleteAllAttachments(id); return true; }));
+
+ipcMain.handle('backup:export', guard(async (_e, name, withAttachments) => {
   const d = new Date().toISOString().slice(0, 10);
   const file = await askSave(name || `نسخة-نسر-${d}.nisr`, [{ name: 'NISR Backup', extensions: ['nisr'] }]);
   if (!file) return null;
-  fs.writeFileSync(file, store.exportBackup(), 'utf8');
+  fs.writeFileSync(file, store.exportBackup(!!withAttachments), 'utf8');
   return file;
 }));
 ipcMain.handle('backup:import', guard(async () => {

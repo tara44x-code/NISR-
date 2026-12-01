@@ -7,7 +7,8 @@
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #111; direction: rtl; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .page { width: 210mm; min-height: 297mm; padding: 12mm 13mm 10mm; page-break-after: always; position: relative; }
+  .page { width: 210mm; padding: 12mm 13mm 10mm; page-break-after: always; position: relative; }
+  table { page-break-inside: auto; } tr { page-break-inside: avoid; }
   .page:last-child { page-break-after: auto; }
   .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px double #1F3864; padding-bottom: 6px; }
   .hdr .o1 { font-size: 18px; font-weight: 800; color: #1F3864; }
@@ -22,7 +23,7 @@
   .photo { width: 32mm; padding: 2px; }
   .photo img { width: 30mm; height: 38mm; object-fit: contain; display: block; margin: auto; }
   .photo .ph { width: 30mm; height: 38mm; display: grid; place-items: center; color: #aaa; margin: auto; border: 1px dashed #bbb; }
-  .foot { position: absolute; bottom: 7mm; left: 13mm; right: 13mm; display: flex; justify-content: space-between; font-size: 10px; color: #777; border-top: 1px solid #ccc; padding-top: 3px; }
+  .foot { margin-top: 8mm; display: flex; justify-content: space-between; font-size: 10px; color: #777; border-top: 1px solid #ccc; padding-top: 3px; }
   .sig { display: flex; justify-content: space-between; margin-top: 18px; font-size: 13px; font-weight: 700; padding: 0 10mm; }
   .list .page { padding: 10mm; }
   .list table { font-size: 11.5px; }
@@ -51,7 +52,7 @@
     const prow = [
       ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الصنف / المنصب', [L.CATEGORIES[L.categoryOf(m, settings)], m.position].filter(Boolean).join(' — ')], ['الرتبة / الدرجة الحالية', info.current],
       ['العلاوات بالرتبة الحالية', (() => { const a = L.allowanceInfo(m, settings); return a ? `${a.count}${a.nextLabel ? ` — القادمة ${a.nextLabel} في ${L.fmtDate(a.due)}` : ''}` : '—'; })()],
-      ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.STATUSES[0]],
+      ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.ACTIVE],
       ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
       ['المواليد / الإحالة للتقاعد', (() => { const r = L.retirementInfo(m, settings); return r ? `${L.fmtDate(m.birthDate)} — الإحالة ${L.fmtDate(r.date)}${r.ext.y || r.ext.m ? ` (تمديد ${L.fmtYMD(r.ext)})` : ''}` : ''; })()],
       ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
@@ -94,6 +95,9 @@
         m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])
           .concat([['', 'يطلب قدم (المتبقي بعد الترقية القادمة)', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : 'لا يوجد', '', '']]), [7, 38, 21, 16, 18]);
     }
+    const xi = L.extraInfo(m, settings).filter(([, v]) => v);
+    if (xi.length) h += sec('معلومات إضافية', 2, null, xi, [32, 68]);
+    for (const x of L.extraSections(m)) h += sec(x.title, x.headers.length, x.headers, x.rows);
     if (m.notes) h += sec('ملاحظات', 1, null, [[m.notes]]);
     h += `<div class="sig"><span>المنظم</span><span>المدقق</span><span>مدير القسم</span></div>
       <div class="foot"><span>منظومة نِسر — تطوير مهند سات لنك</span><span>${e(m.statNo || '')}</span></div></div>`;

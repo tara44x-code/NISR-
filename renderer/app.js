@@ -61,7 +61,9 @@
       return rs.length ? `<optgroup label="${label}">${rs.map(opt).join('')}</optgroup>` : '';
     }).join('');
   };
-  const statusChip = (st) => (st === L.STATUSES[0] ? 'green' : st === 'شهيد' ? 'gold' : ['مطرود', 'هارب من الخدمة', 'مفصول'].includes(st) ? 'red' : 'pink');
+  const act = (m) => L.isActive(m, settings());
+  const statusNames = () => L.statusList(settings()).map((x) => x.name);
+  const statusChip = (st) => (st === L.ACTIVE ? 'green' : st === 'شهيد' ? 'gold' : ['مطرود', 'هارب من الخدمة', 'مفصول'].includes(st) ? 'red' : 'pink');
   const nameSafe = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim();
 
   /* ============ الدخول والقفل ============ */
@@ -102,7 +104,7 @@
     const info = await api.dataInfo();
     if (info.restoredFrom === 'damaged') toast('ملف البيانات كان تالفاً ولم توجد نسخة صالحة — تم حفظ الملف التالف بمجلد backups', 'err');
     else if (info.restoredFrom) toast(`تم استرجاع البيانات تلقائياً من: ${info.restoredFrom}`, 'ok');
-    const rn = members().filter((m) => { const r = L.isActive(m) && L.retirementInfo(m, settings()); return r && r.level !== 'ok'; }).length;
+    const rn = members().filter((m) => { const r = act(m) && L.retirementInfo(m, settings()); return r && r.level !== 'ok'; }).length;
     if (rn) setTimeout(() => toast(`تنبيه: ${rn} منتسب قريب من التقاعد`, 'err'), 600);
     const up = L.upcomingCycle(settings());
     const n = L.eligibleList(members(), settings(), up.year, up.cycle, 'all').length;
@@ -143,13 +145,13 @@
     const v = $('#view');
     v.scrollTop = 0;
     v.className = view === 'settings' ? 'settings-view' : '';
-    ({ dashboard: viewDashboard, members: viewMembers, form: viewForm, promotions: viewPromotions, retirement: viewRetirement, unify: viewUnify, exports: viewExports, settings: viewSettings })[view]();
+    ({ dashboard: viewDashboard, members: viewMembers, form: viewForm, promotions: viewPromotions, retirement: viewRetirement, details: viewDetails, unify: viewUnify, exports: viewExports, settings: viewSettings })[view]();
   }
 
   /* ============ الرئيسية ============ */
   function viewDashboard() {
     const ms = members();
-    const active = ms.filter(L.isActive);
+    const active = ms.filter(act);
     const up = L.upcomingCycle(settings());
     const elig = L.eligibleList(ms, settings(), up.year, up.cycle, 'all');
     const counts = settings().ranks.map((r) => ({ r: r.name, n: active.filter((m) => L.currentRank(m, settings()) === r.name).length })).filter((c) => c.n > 0);
@@ -196,12 +198,12 @@
     const q = L.toWesternDigits(listState.q).trim();
     return members().filter((m) => {
       if (listState.rank && L.currentRank(m, settings()) !== listState.rank) return false;
-      if (listState.status && (m.status || L.STATUSES[0]) !== listState.status) return false;
+      if (listState.status && (m.status || L.ACTIVE) !== listState.status) return false;
       if (listState.unit && (m.unit || '') !== listState.unit) return false;
       if (listState.cat && L.categoryOf(m, settings()) !== listState.cat) return false;
       if (listState.comp && (L.completeness(m, settings()).pct < 100) !== (listState.comp === 'missing')) return false;
       if (!q) return true;
-      return [m.name, m.statNo, m.idNo].some((x) => String(x || '').includes(q));
+      return [m.name, m.statNo, m.idNo, m.fileCode].some((x) => String(x || '').includes(q));
     }).sort((a, b) => L.rankIndex(settings(), L.currentRank(b, settings())) - L.rankIndex(settings(), L.currentRank(a, settings())) || String(a.name).localeCompare(String(b.name), 'ar'));
   }
   function viewMembers() {
@@ -213,7 +215,7 @@
           <select id="fCat"><option value="">كل الأصناف</option>${Object.entries(L.CATEGORIES).map(([k, v]) => `<option value="${k}" ${listState.cat === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
           <select id="fUnit"><option value="">كل المديريات / الأقسام</option>${unitsList().map((u) => `<option ${u === listState.unit ? 'selected' : ''}>${e(u)}</option>`).join('')}</select>
           <select id="fComp"><option value="">الاكتمال: الكل</option><option value="missing" ${listState.comp === 'missing' ? 'selected' : ''}>ناقص المعلومات</option><option value="full" ${listState.comp === 'full' ? 'selected' : ''}>مكتمل</option></select>
-          <select id="fStatus"><option value="">كل الحالات</option>${L.STATUSES.map((s) => `<option ${s === listState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+          <select id="fStatus"><option value="">كل الحالات</option>${statusNames().map((s) => `<option ${s === listState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
           <button class="btn primary" data-go="new">＋ إضافة</button>
         </div></div>
       <div class="card" style="padding:0"><div class="tbl-wrap" style="border:0" id="listBox"></div></div>`;
@@ -233,14 +235,14 @@
     $('#listBox').innerHTML = `<table class="t"><thead><tr><th>ت</th><th>الصورة</th><th>الرقم الإحصائي</th><th>الاسم الرباعي واللقب</th><th>الرتبة</th><th>الترقية القادمة</th><th>الاستحقاق</th><th>الخدمة الفعلية</th><th>الاكتمال</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>
       ${list.map((m, i) => {
         const info = L.nextPromotion(m, settings());
-        const st = m.status || L.STATUSES[0];
+        const st = m.status || L.ACTIVE;
         return `<tr data-edit="${m.id}" style="cursor:pointer"><td>${i + 1}</td><td><img class="thumb" data-photo="${m.id}" alt=""></td>
           <td>${e(m.statNo)}</td><td style="font-weight:800">${e(m.name)}${m.unit ? `<div class="muted" style="font-size:11.5px;font-weight:600">${e(m.unit)}</div>` : ''}</td><td><span class="chip">${e(info.current)}</span></td>
           <td>${info.next ? `<span class="chip gold">${e(info.next)}</span>` : '<span class="chip green">آخر رتبة</span>'}</td>
           <td>${info.due ? L.fmtDate(info.due) : '—'}${info.delay ? ` <span class="chip red">+${info.delay} شهر</span>` : ''}${info.qadam ? ' <span class="chip green">قدم</span>' : ''}</td>
           <td style="font-size:12.5px">${(() => { const sv = L.serviceInfo(m); return sv.actual ? L.fmtYMD(sv.actual) : '—'; })()}</td>
           <td>${(() => { const c = L.completeness(m, settings()); return `<span title="الناقص: ${e(c.missing.join('، '))}">${compBar(c.pct)}</span>`; })()}</td>
-          <td><span class="chip ${statusChip(st)}">${e(st)}</span>${(() => { const r = L.isActive(m) && L.retirementInfo(m, settings()); return r && r.level !== 'ok' ? ` <span class="chip red" title="التقاعد ${L.fmtDate(r.date)}">⌛ ${r.past ? 'تجاوز السن' : 'باقي ' + L.fmtYMD(r.rem)}</span>` : ''; })()}</td>
+          <td><span class="chip ${statusChip(st)}">${e(st)}</span>${(() => { const r = act(m) && L.retirementInfo(m, settings()); return r && r.level !== 'ok' ? ` <span class="chip red" title="التقاعد ${L.fmtDate(r.date)}">⌛ ${r.past ? 'تجاوز السن' : 'باقي ' + L.fmtYMD(r.rem)}</span>` : ''; })()}</td>
           <td><div class="row-actions">
             <button class="btn sm icon" title="طباعة" data-act="print" data-id="${m.id}">🖨</button>
             <button class="btn sm icon" title="PDF" data-act="pdf" data-id="${m.id}">PDF</button>
@@ -261,7 +263,7 @@
     if (act === 'del') {
       if (!(await confirmBox('حذف منتسب', `هل أنت متأكد من حذف «${m.name}» نهائياً؟\nلا يمكن التراجع عن الحذف.`, 'حذف', 'danger'))) return;
       S.data.members = members().filter((x) => x.id !== id);
-      await api.deletePhoto(photoKey(m)); delete S.photoCache[id];
+      await api.deletePhoto(photoKey(m)); delete S.photoCache[id]; await api.attachDeleteAll(id);
       await persist(); toast('تم الحذف', 'ok'); renderList(); return;
     }
     await exportMembers(act, [m], m.name);
@@ -288,23 +290,32 @@
       const sv = L.serviceInfo(m);
       const al = L.allowanceInfo(m, st);
       return [i + 1, m.statNo, m.name, L.CATEGORIES[L.categoryOf(m, st)], info.current, m.position, al ? al.count : '', al && al.nextLabel ? `${al.nextLabel} — ${L.fmtDate(al.due)}` : '',
-        L.sortedAllowances(m).map((x) => `العلاوة ${L.ORDINALS[(+x.num || 1) - 1]}: ${x.issuer || '-'} / ${x.orderNo || '-'} في ${L.fmtDate(x.date)}`).join('\n'), m.idNo, m.unit, m.status || L.STATUSES[0], L.fmtDate(sv.from), sv.service ? L.fmtYMD(sv.service) : '', L.fmtYMD(sv.qadam), sv.actual ? L.fmtYMD(sv.actual) : '', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : '', L.minorDays(m) ? `${L.minorDays(m)} يوم` : '', L.fmtDate(m.birthDate), (() => { const r = L.retirementInfo(m, st); return r && (r.ext.y || r.ext.m) ? L.fmtYMD(r.ext) : ''; })(), (() => { const r = L.retirementInfo(m, st); return r ? L.fmtDate(r.date) : ''; })(),
+        L.sortedAllowances(m).map((x) => `العلاوة ${L.ORDINALS[(+x.num || 1) - 1]}: ${x.issuer || '-'} / ${x.orderNo || '-'} في ${L.fmtDate(x.date)}`).join('\n'), m.idNo, m.unit, m.status || L.ACTIVE, L.fmtDate(sv.from), sv.service ? L.fmtYMD(sv.service) : '', L.fmtYMD(sv.qadam), sv.actual ? L.fmtYMD(sv.actual) : '', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : '', L.minorDays(m) ? `${L.minorDays(m)} يوم` : '', L.fmtDate(m.birthDate), (() => { const r = L.retirementInfo(m, st); return r && (r.ext.y || r.ext.m) ? L.fmtYMD(r.ext) : ''; })(), (() => { const r = L.retirementInfo(m, st); return r ? L.fmtDate(r.date) : ''; })(),
         (m.appointments || []).map((x) => `أمر ${x.no || '-'} في ${L.fmtDate(x.date) || '-'}${x.issuer ? ' / ' + x.issuer : ''}`).join('\n'),
         L.sortedPromotions(m).map((x) => `${x.rank}: ${x.issuer ? x.issuer + ' / ' : ''}أمر ${x.no || '-'} في ${L.fmtDate(x.date)}`).join('\n'),
         L.fmtDate(info.from), info.next || 'آخر رتبة', L.fmtDate(info.due),
         a.gov, a.district, a.hay, a.mahalla, a.zuqaq, a.type, a.houseNo, a.building,
         (m.directorates || []).map((x) => `${x.name || '-'} (كتاب ${x.bookNo || '-'} في ${L.fmtDate(x.date) || '-'}${x.releaseDate ? '، انفكاك ' + L.fmtDate(x.releaseDate) : ''})`).join('\n'),
-        (m.penalties || []).map((x) => `${x.desc || '-'} (${x.months || 0} شهر)`).join('\n'), m.notes];
+        (m.penalties || []).map((x) => `${x.desc || '-'} (${x.months || 0} شهر)`).join('\n'), m.notes,
+        ...L.extraInfo(m, st).map(([, v]) => v || ''),
+        ...L.EXTRA_SECTIONS.map((d) => (m[d.key] || []).map((x) => d.row(x).filter((v) => v !== '' && v != null).join(' / ')).join('\n'))];
     });
+    const xh = L.extraInfo({}, st).map(([k]) => k);
+    headers.push(...xh, ...L.EXTRA_SECTIONS.map((d) => d.title));
     return { name: 'المنتسبين', title: `${st.org1} / ${st.org2} — سجل المنتسبين`, headers, rows,
-      widths: [5, 14, 30, 13, 14, 18, 12, 24, 40, 15, 22, 13, 13, 20, 16, 20, 16, 13, 13, 12, 15, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25] };
+      widths: [...[5, 14, 30, 13, 14, 18, 12, 24, 40, 15, 22, 13, 13, 20, 16, 20, 16, 13, 13, 12, 15, 38, 38, 13, 13, 13, 12, 12, 12, 10, 10, 10, 10, 10, 45, 25, 25], ...xh.map(() => 22), ...L.EXTRA_SECTIONS.map(() => 40)] };
   }
 
   /* ============ الاستمارة ============ */
   function blankMember() {
-    return { id: uid(), category: 'nco', position: '', allowances: [], statNo: '', name: '', idNo: '', unit: settings().org2, transfers: [], startRank: settings().ranks[0].name, status: L.STATUSES[0],
+    return { id: uid(), category: 'nco', position: '', allowances: [], statNo: '', name: '', idNo: '', unit: settings().org2, transfers: [], startRank: settings().ranks[0].name, status: L.ACTIVE,
       appointments: [{ no: '', date: '', issuer: '' }], promotions: [], address: { type: '' }, directorates: [], penalties: [], notes: '', hasPhoto: false, _photo: undefined };
   }
+  /* حقل داخل كائن (مثل civilId.no) */
+  const ofld = (d, o, k, lab, cls = '', ph = '') => { const v = (d[o] || {})[k]; return `<label class="f">${lab}<input class="${cls}" data-o="${o}" data-ok="${k}" value="${e(cls === 'date' ? L.fmtDate(v) : v)}" ${cls === 'date' ? 'placeholder="يوم/شهر/سنة"' : ph ? `placeholder="${ph}"` : ''}></label>`; };
+  const osel = (d, o, k, lab, opts) => { const v = (d[o] || {})[k] || ''; return `<label class="f">${lab}<select data-o="${o}" data-ok="${k}"><option value="">— اختر —</option>${opts.map((x) => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`; };
+  const rowCard = (k, title, addLabel, note = '', id = '') => `<div class="card" id="${id || 'c-' + k}"><h3>${title} <span class="act"><button class="btn sm" data-add="${k}">＋ ${addLabel}</button></span></h3>${note ? `<div class="muted" style="font-size:13px;margin:-6px 0 10px">${note}</div>` : ''}<div class="rows" id="rows-${k}"></div></div>`;
+  const FORM_NAV = [['c-personal', 'الشخصية'], ['c-status', 'الحالة'], ['c-docs', 'الوثائق'], ['c-contact', 'الاتصال'], ['c-family', 'العائلة'], ['rows-appointments', 'التعيين'], ['rows-promotions', 'الترقيات'], ['c-address', 'السكن'], ['c-qadam', 'القدم'], ['c-minor', 'الأصغرية والاحتساب'], ['c-interruptions', 'الانقطاع'], ['c-absences', 'الغياب'], ['c-thanks', 'الشكر'], ['c-education', 'الدراسة والدورات'], ['c-leaves', 'الإجازات'], ['c-weapons', 'العهدة'], ['c-injuries', 'الإصابات'], ['c-attach', 'المرفقات'], ['c-history', 'سجل التعديلات']];
   function viewForm() {
     const d = S.draft;
     const isNew = !members().some((m) => m.id === d.id);
@@ -315,7 +326,8 @@
     $('#view').innerHTML = `
       <div class="view-title"><h2>${isNew ? 'إضافة' : 'تعديل'} <span>استمارة ${e(L.CATEGORIES[cat])}</span></h2>
         <div class="seg" id="catSeg">${Object.entries(L.CATEGORIES).map(([k, v]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${v}</button>`).join('')}</div></div>
-      <div class="card"><h3>المعلومات الشخصية</h3>
+      <div class="form-nav">${FORM_NAV.map(([id, l]) => `<button class="chip" data-jump="${id}">${l}</button>`).join('')}</div>
+      <div class="card" id="c-personal"><h3>المعلومات الشخصية</h3>
         <div class="personal"><div>
           <div class="grid g2">
             <label class="f">الرقم الإحصائي *<input class="num" data-b="statNo" value="${e(d.statNo)}" placeholder="أرقام فقط"></label>
@@ -323,11 +335,15 @@
           </div>
           <label class="f mt">الاسم الرباعي واللقب *<input class="alpha" data-b="name" value="${e(d.name)}" placeholder="حروف فقط بدون أرقام" style="font-size:17px;font-weight:800"></label>
           <label class="f mt">المنصب<input data-b="position" value="${e(d.position)}" placeholder="المنصب / العمل الحالي"></label>
-          <label class="f mt">المديرية / القسم<input data-b="unit" list="unitsDL" value="${e(d.unit)}" placeholder="الجهة اللي يخدم بيها حالياً"><datalist id="unitsDL">${unitsList().map((u) => `<option value="${e(u)}">`).join('')}</datalist></label>
+          <div class="grid g3 mt">
+            <label class="f">المديرية / القسم<input data-b="unit" list="unitsDL" value="${e(d.unit)}" placeholder="الجهة اللي يخدم بيها حالياً"><datalist id="unitsDL">${unitsList().map((u) => `<option value="${e(u)}">`).join('')}</datalist></label>
+            <label class="f">الشعبة / الوحدة<select data-b="branch"><option value="">— اختر —</option>${[...new Set([...(settings().branches || []), d.branch].filter(Boolean))].map((x) => `<option ${x === d.branch ? 'selected' : ''}>${e(x)}</option>`).join('')}</select></label>
+            <label class="f">رمز الإضبارة<input data-b="fileCode" value="${e(d.fileCode)}" placeholder="مثلاً: م / 13"></label>
+          </div>
           <div class="grid g3 mt">
             <label class="f">رقم الهوية العسكرية<input class="num" data-b="idNo" value="${e(d.idNo)}" placeholder="أرقام فقط"></label>
             ${contract ? '<label class="f">الرتبة<div class="ro">شرطي عقد — بدون رتب أو ترقيات</div></label>' : `<label class="f">${cat === 'civil' ? 'الدرجة عند التعيين' : 'الرتبة عند التعيين'}<select data-b="startRank">${rankOptions(d.startRank, '', catRanks)}</select></label>`}
-            <label class="f">الحالة<select data-b="status">${L.STATUSES.map((s) => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+            <label class="f">الحالة<select data-b="status">${statusNames().map((s) => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
           </div>
           <div class="grid g3 mt">
             <label class="f">تاريخ الميلاد<input class="date" data-b="birthDate" value="${e(L.fmtDate(d.birthDate))}" placeholder="يوم/شهر/سنة"></label>
@@ -338,15 +354,27 @@
           <div class="next-box" id="serviceBox"></div>
           <div class="next-box" id="qadamBox"></div>
           <div class="next-box" id="allowBox"></div>
+          <div id="absBanner"></div>
         </div>
         <div><div class="photo-box" id="photoBox"><div class="ph"><span class="big">📷</span>اضغط لإضافة صورة</div></div>
           <div class="photo-tools"><button class="btn sm" id="photoPick">تغيير</button><button class="btn sm danger" id="photoDel">حذف</button></div></div>
         </div></div>
+      <div class="card" id="c-status"><h3>تفاصيل الحالة: <span id="stTitle" style="color:var(--gold)"></span></h3><div id="statusBody"></div></div>
+      <div class="card" id="c-docs"><h3>الوثائق الرسمية</h3>
+        <div class="grid g3">${ofld(d, 'civilId', 'no', 'رقم هوية الأحوال المدنية', 'num')}${ofld(d, 'civilId', 'date', 'تاريخها', 'date')}${ofld(d, 'civilId', 'issuer', 'جهة إصدارها')}</div>
+        <div class="grid g3 mt">${ofld(d, 'resCard', 'no', 'رقم بطاقة السكن', 'num')}${ofld(d, 'resCard', 'date', 'تاريخها', 'date')}${ofld(d, 'resCard', 'issuer', 'جهة إصدارها')}</div></div>
+      <div class="card" id="c-contact"><h3>الاتصال والطوارئ</h3>
+        <div class="grid g3">${ofld(d, 'contact', 'phone', 'رقم الهاتف', 'num')}${ofld(d, 'contact', 'phone2', 'هاتف ثاني', 'num')}${osel(d, 'contact', 'blood', 'فصيلة الدم', ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'])}</div>
+        <div class="grid g3 mt">${ofld(d, 'contact', 'emName', 'شخص للطوارئ', 'alpha')}${ofld(d, 'contact', 'emRel', 'صلة القرابة')}${ofld(d, 'contact', 'emPhone', 'هاتف الطوارئ', 'num')}</div></div>
+      <div class="card" id="c-family"><h3>العائلة</h3>
+        <label class="f">اسم الأم الثلاثي<input class="alpha" data-b="motherName" value="${e(d.motherName)}" placeholder="حروف فقط"></label>
+        <div class="flex mt" style="justify-content:space-between"><b>الزوجات</b><button class="btn sm" data-add="spouses">＋ إضافة زوجة</button></div><div class="rows mt" id="rows-spouses"></div>
+        <div class="flex mt" style="justify-content:space-between"><b>الأبناء</b><button class="btn sm" data-add="children">＋ إضافة ابن / ابنة</button></div><div class="rows mt" id="rows-children"></div></div>
       <div class="card"><h3>أوامر التعيين <span class="act"><button class="btn sm" data-add="appointments">＋ إضافة أمر</button></span></h3><div class="rows" id="rows-appointments"></div></div>
       ${contract ? '' : `<div class="card"><h3>${cat === 'civil' ? 'الترفيعات (الدرجات)' : 'الترقيات'} <span class="act"><button class="btn sm" data-add="promotions">＋ إضافة ${cat === 'civil' ? 'ترفيع' : 'ترقية'}</button></span></h3><div class="rows" id="rows-promotions"></div></div>
       <div class="card"><h3>العلاوات <span class="act"><button class="btn sm" data-add="allowances">＋ إضافة علاوة</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">العلاوة كل ${settings().allowanceYears[cat] || 1} سنة (تتغير من الإعدادات) — تنعد ضمن الرتبة الحالية، لغاية العلاوة العشرين</div><div class="rows" id="rows-allowances"></div></div>`}
-      <div class="card"><h3>عنوان السكن</h3>
+      <div class="card" id="c-address"><h3>عنوان السكن</h3>
         <div class="grid g4">
           <label class="f">المحافظة<select data-a="gov"><option value="">— اختر —</option>${L.GOVERNORATES.map((g) => `<option ${g === a.gov ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
           <label class="f">القضاء<input data-a="district" value="${e(a.district)}"></label>
@@ -360,9 +388,9 @@
       <div class="card"><h3>المديريات التي خدم بها <span class="act"><button class="btn sm" data-add="directorates">＋ إضافة مديرية</button></span></h3><div class="rows" id="rows-directorates"></div></div>
       <div class="card"><h3>العقوبات المؤخرة للترقية <span class="act"><button class="btn sm" data-add="penalties">＋ إضافة عقوبة</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">مدة التأخير بالأشهر تُضاف تلقائياً على موعد استحقاق الترقية القادمة</div><div class="rows" id="rows-penalties"></div></div>
-      <div class="card"><h3>القدم الممنوح (اختياري) <span class="act"><button class="btn sm" data-add="qadam">＋ إضافة قدم</button></span></h3>
+      <div class="card" id="c-qadam"><h3>القدم الممنوح (اختياري) <span class="act"><button class="btn sm" data-add="qadam">＋ إضافة قدم</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">القدم يُضاف على الخدمة الفعلية ويقدّم الترقية — كل 6 أشهر قدم = وجبة وحدة. اللي ما يُستخدم يترحّل تلقائياً للترقية اللي بعدها ويطلع بمربع «يطلب قدم»</div><div class="rows" id="rows-qadam"></div></div>
-      <div class="card"><h3>المدة الأصغرية</h3>
+      <div class="card" id="c-minor"><h3>المدة الأصغرية</h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">بالأيام (حد أقصى ${L.MINOR_MAX} يوم) — تؤخر تاريخ بداية الخدمة وجدول الترقيات. مثال: تعيين 20/07/2004 + 6 أيام = بداية 26/07/2004</div>
         <div class="grid g4">
           <label class="f">المدة الأصغرية (يوم)<input class="num" data-mi="days" value="${e((d.minor || {}).days)}" placeholder="0 - ${L.MINOR_MAX}" maxlength="2"></label>
@@ -370,10 +398,24 @@
           <label class="f">رقم الكتاب<input class="num" data-mi="bookNo" value="${e((d.minor || {}).bookNo)}"></label>
           <label class="f">تاريخ الكتاب<input class="date" data-mi="date" value="${e(L.fmtDate((d.minor || {}).date))}" placeholder="يوم/شهر/سنة"></label>
         </div></div>
+      ${rowCard('credits', 'احتساب الخدمة', 'إضافة احتساب', '«الترقية والتقاعد»: تنضاف لخدمة الترقية والخدمة الفعلية — «التقاعد فقط»: تنضاف للخدمة الفعلية بس وما تغير الترقية')}
       <div class="card"><h3>تمديد الخدمة (التقاعد) <span class="act"><button class="btn sm" data-add="extensions">＋ إضافة تمديد</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">مدة التمديد تُضاف على تاريخ الإحالة للتقاعد</div><div class="rows" id="rows-extensions"></div></div>
       <div class="card"><h3>سجل النقل بين المديريات <span class="act"><button class="btn sm" data-add="transfers">＋ إضافة نقل</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">يُسجَّل تلقائياً عند تغيير «المديرية / القسم» أو عند الدمج بتوحيد الموقف</div><div class="rows" id="rows-transfers"></div></div>
+      ${rowCard('interruptions', 'الانقطاع عن الخدمة', 'إضافة انقطاع', 'المدة بين الانقطاع والعودة ما تنحسب أبداً. «المدة السابقة لا تُحتسب» = الخدمة والترقية والعلاوة تبدي من تاريخ العودة. بدون تاريخ عودة = خارج القوائم')}
+      <div class="card" id="c-absences"><h3>الغياب <span class="act"><button class="btn sm" data-add="absences">＋ إضافة غياب</button></span></h3>
+        <div class="muted" style="font-size:13px;margin:-6px 0 10px">أيام الغياب ما تنحسب من الخدمة وتأخر الترقية والعلاوة. إذا ما رجع وعبر ${settings().escapeDays[cat] || 15} يوم (من الإعدادات) يدخل مرحلة الهروب الرسمي</div><div id="absBanner2"></div><div class="rows" id="rows-absences"></div></div>
+      ${rowCard('thanks', 'كتب الشكر والتقدير', 'إضافة كتاب', contract ? 'الشرطي عقد ما يُمنح قدم' : 'إذا الكتاب يمنح قدم، اكتب مدته (سنة/شهر/يوم) وينضاف تلقائياً للقدم والخدمة')}
+      <div class="card" id="c-education"><h3>التحصيل الدراسي والدورات</h3>
+        <div class="flex" style="justify-content:space-between"><b>التحصيل الدراسي</b><button class="btn sm" data-add="education">＋ إضافة شهادة</button></div><div class="rows mt" id="rows-education"></div>
+        <div class="flex mt" style="justify-content:space-between"><b>الدورات</b><button class="btn sm" data-add="courses">＋ إضافة دورة</button></div><div class="rows mt" id="rows-courses"></div></div>
+      ${rowCard('leaves', 'الإجازات', 'إضافة إجازة', '', 'c-leaves')}
+      ${rowCard('weapons', 'العهدة والسلاح', 'إضافة عهدة', '', 'c-weapons')}
+      ${rowCard('injuries', 'الإصابات', 'إضافة إصابة', '', 'c-injuries')}
+      <div class="card" id="c-attach"><h3>المرفقات (صور الأوامر والكتب) <span class="act"><button class="btn sm" id="attAdd">＋ إضافة مرفق</button></span></h3>
+        <div class="muted" style="font-size:13px;margin:-6px 0 10px">الملفات تنحفظ داخل NISR-Data/attachments وتنحفظ ويا النسخة الاحتياطية اليدوية</div><div class="rows" id="attList"></div></div>
+      <div class="card" id="c-history"><h3>سجل التعديلات</h3><div id="histList"></div></div>
       <div class="card"><h3>ملاحظات</h3><textarea data-b="notes">${e(d.notes)}</textarea></div>
       <div class="form-actions">
         <button class="btn primary" id="saveBtn">✔ حفظ</button>
@@ -393,11 +435,19 @@
       S.draft.promotions = (S.draft.promotions || []).filter((p) => rs.some((r) => r.name === p.rank));
       viewForm();
     }));
-    ['allowances', 'appointments', 'promotions', 'directorates', 'penalties', 'qadam', 'extensions', 'transfers'].forEach(renderRows);
+    ROW_KEYS.forEach(renderRows);
+    renderStatusCard(); renderAttachments(); renderHistory();
+    $$('[data-jump]').forEach((b) => (b.onclick = () => { const t = $('#' + b.dataset.jump); if (t) t.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    $('#attAdd').onclick = async () => {
+      const files = await api.attachAdd(d.id);
+      if (!files || !files.length) return;
+      (d.attachments = d.attachments || []).push(...files.map((f) => ({ title: f.name.replace(/\.[^.]+$/, ''), ...f })));
+      S.dirty = true; renderAttachments(); toast(`تمت إضافة ${files.length} مرفق — اضغط حفظ`, 'ok');
+    };
     bindInputs($('#view'));
     $$('[data-add]').forEach((b) => (b.onclick = () => {
       const k = b.dataset.add;
-      const blank = { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', issuer: '', no: '', date: '' }, allowances: { num: String(((L.allowanceInfo(d, settings()) || {}).nextNum) || ((d.allowances || []).length + 1)), issuer: '', orderNo: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', applyTo: 'auto', years: '', months: '', days: '', orderNo: '', date: '' }, extensions: { years: '', months: '', issuer: '', orderNo: '', date: '', reason: '' }, transfers: { from: d.unit || '', to: '', orderNo: '', date: '', note: '' } }[k];
+      const blank = BLANK_DEFAULTS[k] ? { ...Object.fromEntries(ROW_DEF[k].fields.map(([f]) => [f, ''])), ...BLANK_DEFAULTS[k] } : ROW_DEF[k] && !({ appointments: 1, promotions: 1, allowances: 1, directorates: 1, penalties: 1, qadam: 1, extensions: 1, transfers: 1 })[k] ? Object.fromEntries(ROW_DEF[k].fields.map(([f]) => [f, ''])) : { appointments: { no: '', date: '', issuer: '' }, promotions: { rank: '', issuer: '', no: '', date: '' }, allowances: { num: String(((L.allowanceInfo(d, settings()) || {}).nextNum) || ((d.allowances || []).length + 1)), issuer: '', orderNo: '', date: '' }, directorates: { name: '', bookNo: '', date: '', releaseDate: '' }, penalties: { desc: '', months: '', date: '' }, qadam: { reason: '', applyTo: 'auto', years: '', months: '', days: '', orderNo: '', date: '' }, extensions: { years: '', months: '', issuer: '', orderNo: '', date: '', reason: '' }, transfers: { from: d.unit || '', to: '', orderNo: '', date: '', note: '' } }[k];
       (d[k] = d[k] || []).push(blank); S.dirty = true; renderRows(k);
       const last = $(`#rows-${k} .rowline:last-child input, #rows-${k} .rowline:last-child select`); if (last) last.focus();
     }));
@@ -453,8 +503,30 @@
     directorates: { cls: 'r-dir', fields: [['name', 'اسم المديرية', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'التاريخ', 'date'], ['releaseDate', 'تاريخ الانفكاك', 'date']] },
     penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة *', 'date']] },
     transfers: { cls: 'r-trf', fields: [['from', 'من', ''], ['to', 'إلى', ''], ['orderNo', 'رقم الأمر', 'num'], ['date', 'التاريخ', 'date'], ['note', 'ملاحظة', '']] },
+    spouses: { cls: 'r-n4', fields: [['name', 'اسم الزوجة', 'alpha'], ['birthDate', 'المواليد', 'date'], ['job', 'الوظيفة', ''], ['notes', 'ملاحظات', '']] },
+    children: { cls: 'r-n4', fields: [['name', 'الاسم', 'alpha'], ['birthDate', 'المواليد', 'date'], ['work', 'الدراسة / مكان العمل', ''], ['notes', 'ملاحظات', '']] },
+    credits: { cls: 'r-wrap', fields: [['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['applyTo', 'تُضاف إلى', 'sel:credit'], ['issuer', 'جهة إصدار الأمر', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'تاريخ الكتاب', 'date']] },
+    interruptions: { cls: 'r-wrap', fields: [['reason', 'سبب الانقطاع', 'sel:intReason'], ['from', 'تاريخ الانقطاع', 'date'], ['to', 'تاريخ العودة', 'date'], ['issuer', 'جهة أمر الانقطاع', ''], ['orderNo', 'رقم الأمر', 'num'], ['orderDate', 'تاريخ الأمر', 'date'],
+      ['prevCounted', 'المدة السابقة', 'sel:prev'], ['countedBy', 'يُحتسب بموجب', 'sel:countBy'], ['countIssuer', 'جهة أمر العودة/الاحتساب', ''], ['countNo', 'رقمه', 'num'], ['countDate', 'تاريخه', 'date']] },
+    absences: { cls: 'r-n3', fields: [['from', 'تاريخ الغياب', 'date'], ['returnDate', 'تاريخ العودة', 'date'], ['notes', 'ملاحظات', '']] },
+    thanks: { cls: 'r-wrap', fields: [['issuer', 'الجهة', ''], ['no', 'الرقم', 'num'], ['date', 'التاريخ', 'date'], ['reason', 'السبب', ''], ['years', 'قدم: سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num']] },
+    education: { cls: 'r-n4', fields: [['degree', 'الشهادة', 'sel:degree'], ['major', 'الاختصاص', ''], ['year', 'سنة التخرج', 'num'], ['institution', 'الجهة المانحة', '']] },
+    courses: { cls: 'r-n5', fields: [['name', 'الدورة', ''], ['place', 'المكان', ''], ['from', 'من', 'date'], ['to', 'إلى', 'date'], ['grade', 'التقدير', '']] },
+    leaves: { cls: 'r-n4', fields: [['type', 'نوع الإجازة', 'sel:leave'], ['from', 'من', 'date'], ['to', 'إلى', 'date'], ['notes', 'ملاحظات', '']] },
+    weapons: { cls: 'r-n4', fields: [['type', 'نوع السلاح / العهدة', ''], ['number', 'الرقم', ''], ['received', 'تاريخ الاستلام', 'date'], ['returned', 'تاريخ التسليم', 'date']] },
+    injuries: { cls: 'r-n5', fields: [['date', 'تاريخ الإصابة', 'date'], ['type', 'نوع الإصابة', ''], ['disability', 'نسبة العجز %', 'num'], ['councilNo', 'رقم المجلس الطبي', 'num'], ['councilDate', 'تاريخه', 'date']] },
     extensions: { cls: 'r-ext', fields: [['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['issuer', 'الجهة', ''], ['orderNo', 'رقم الأمر', 'num'], ['date', 'التاريخ', 'date'], ['reason', 'سبب التمديد', '']] },
     qadam: { cls: 'r-qad', fields: [['reason', 'سبب القدم', ''], ['applyTo', 'يُحتسب لـ', 'applyTo'], ['years', 'سنة', 'num'], ['months', 'شهر', 'num'], ['days', 'يوم', 'num'], ['orderNo', 'رقم الأمر', 'num'], ['date', 'تاريخ المنح *', 'date']] },
+  };
+  const ROW_KEYS = ['allowances', 'appointments', 'promotions', 'directorates', 'penalties', 'qadam', 'extensions', 'transfers', 'spouses', 'children', 'credits', 'interruptions', 'absences', 'thanks', 'education', 'courses', 'leaves', 'weapons', 'injuries'];
+  const BLANK_DEFAULTS = { credits: { applyTo: 'both' }, interruptions: { reason: 'فصل', prevCounted: 'yes', countedBy: 'return' } };
+  const SELECT_OPTS = {
+    credit: [['both', 'الترقية والتقاعد'], ['retire', 'التقاعد فقط']],
+    intReason: [['فصل', 'فصل'], ['طرد', 'طرد'], ['هروب', 'هروب'], ['أخرى', 'أخرى']],
+    prev: [['yes', 'تُحتسب'], ['no', 'لا تُحتسب']],
+    countBy: [['return', 'أمر العودة'], ['admin', 'أمر إداري جديد']],
+    degree: ['دكتوراه', 'ماجستير', 'دبلوم عالي', 'بكالوريوس', 'دبلوم', 'إعدادية', 'متوسطة', 'ابتدائية', 'يقرأ ويكتب'].map((x) => [x, x]),
+    leave: ['اعتيادية', 'مرضية', 'أمومة', 'دراسية', 'بدون راتب', 'طويلة', 'أخرى'].map((x) => [x, x]),
   };
   function renderRows(k) {
     const box = $(`#rows-${k}`);
@@ -470,6 +542,8 @@
           return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}"><option value="auto" ${svc ? '' : 'selected'}>الترقية (والباقي يترحّل)</option><option value="service" ${svc ? 'selected' : ''}>للخدمة فقط</option></select></label>`;
         }
         if (type === 'rank') return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${rankOptions(row.rank, '— اختر —', L.promotableRanks(settings()).filter((r) => L.groupOf(r) === S.draft.category))}</select></label>`;
+        if (type.startsWith('sel:')) return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${type === 'sel:degree' || type === 'sel:leave' ? '<option value="">— اختر —</option>' : ''}${SELECT_OPTS[type.slice(4)].map(([v, t]) => `<option value="${e(v)}" ${String(row[f] || '') === v ? 'selected' : ''}>${e(t)}</option>`).join('')}</select></label>`;
+        if (k === 'thanks' && ['years', 'months', 'days'].includes(f) && S.draft.category === 'contract') return `<label class="f">${lab}<input disabled title="الشرطي عقد ما يُمنح قدم"></label>`;
         if (type === 'ordinal') return `<label class="f">${lab}<select data-l="${k}" data-i="${i}" data-k="${f}">${L.ORDINALS.map((o, j) => `<option value="${j + 1}" ${String(row[f]) === String(j + 1) ? 'selected' : ''}>العلاوة ${o}</option>`).join('')}</select></label>`;
         const val = type === 'date' ? L.fmtDate(row[f]) : row[f];
         return `<label class="f">${lab}<input class="${type}" data-l="${k}" data-i="${i}" data-k="${f}" value="${e(val)}" ${type === 'date' ? 'placeholder="يوم/شهر/سنة"' : ''} ${locked ? 'disabled title="اختر الرتبة أولاً"' : ''}></label>`;
@@ -483,6 +557,7 @@
     if (el.dataset.b) d[el.dataset.b] = v;
     else if (el.dataset.a) d.address[el.dataset.a] = v;
     else if (el.dataset.mi) (d.minor = d.minor || {})[el.dataset.mi] = v;
+    else if (el.dataset.o) (d[el.dataset.o] = d[el.dataset.o] || {})[el.dataset.ok] = v;
     else if (el.dataset.l) d[el.dataset.l][+el.dataset.i][el.dataset.k] = v;
     S.dirty = true;
   }
@@ -518,7 +593,8 @@
           setVal(el, el.value);
           if (el.dataset.l === 'promotions' && el.dataset.k === 'rank') { renderRows('promotions'); }
           if (el.dataset.a === 'type') { const b = $('[data-a="building"]'); b.disabled = el.value === 'دار'; if (b.disabled) { b.value = ''; S.draft.address.building = ''; } }
-          if (el.dataset.b === 'startRank' || ['promotions', 'qadam', 'allowances'].includes(el.dataset.l)) updateNext();
+          if (el.dataset.b === 'status') renderStatusCard();
+          if (el.dataset.b === 'startRank' || ['promotions', 'qadam', 'allowances', 'credits', 'interruptions', 'absences', 'thanks'].includes(el.dataset.l)) updateNext();
         });
       }
     });
@@ -531,8 +607,48 @@
     el.classList.add('bad'); setTimeout(() => el.classList.remove('bad'), 700);
     if (!el._warned || Date.now() - el._warned > 2500) { toast(msg, 'err'); el._warned = Date.now(); }
   }
+  /* بطاقة تفاصيل الحالة: حسب إعداد الحالة (جهة إليها) + معلومات الشهيد والمتوفى */
+  function renderStatusCard() {
+    const d = S.draft;
+    const st = d.status || L.ACTIVE;
+    const cfg = L.statusCfg(settings(), st);
+    $('#stTitle').textContent = st;
+    const body = $('#statusBody');
+    if (st === L.ACTIVE) { body.innerHTML = '<div class="muted">مستمر بالخدمة — ما يحتاج تفاصيل إضافية</div>'; return; }
+    const mart = st === 'شهيد' || st === 'متوفى';
+    body.innerHTML = `<div class="grid g4">${cfg.toField ? ofld(d, 'statusInfo', 'to', st === 'منقول' ? 'الجهة المنقول إليها' : `الجهة (${st} إليها)`) : ''}
+        ${ofld(d, 'statusInfo', 'issuer', 'جهة إصدار الأمر')}${ofld(d, 'statusInfo', 'orderNo', 'رقم الأمر', 'num')}${ofld(d, 'statusInfo', 'date', 'تاريخ الأمر', 'date')}</div>
+      ${mart ? `<div class="grid g4 mt">${st === 'شهيد' ? ofld(d, 'martyr', 'martyrDate', 'تاريخ الاستشهاد', 'date') : ofld(d, 'martyr', 'deathDate', 'تاريخ الوفاة', 'date')}
+        ${ofld(d, 'martyr', 'councilNo', 'رقم المجلس التحقيقي', 'num')}${ofld(d, 'martyr', 'councilBook', 'رقم كتاب المجلس', 'num')}${ofld(d, 'martyr', 'councilDate', 'تاريخ المجلس', 'date')}</div>
+        <div class="grid g4 mt">${ofld(d, 'martyr', 'approvalNo', 'رقم أمر المصادقة', 'num')}${ofld(d, 'martyr', 'approvalDate', 'تاريخ أمر المصادقة', 'date')}${ofld(d, 'martyr', 'approvalIssuer', 'جهة المصادقة')}</div>` : ''}`;
+    bindInputs(body);
+  }
+  async function renderAttachments() {
+    const d = S.draft, box = $('#attList');
+    const list = d.attachments || [];
+    if (!list.length) { box.innerHTML = '<div class="empty" style="padding:14px">لا توجد مرفقات</div>'; return; }
+    box.innerHTML = list.map((x, i) => `<div class="rowline r-att"><div class="idx">${i + 1}</div>
+      <label class="f">العنوان<input data-att="${i}" value="${e(x.title)}"></label><div class="muted" style="align-self:center;font-size:12.5px">${e(x.name)}<br>${L.fmtDate((x.addedAt || '').slice(0, 10))}</div>
+      <button class="btn sm" data-attopen="${i}">فتح</button><button class="btn sm icon danger" data-attdel="${i}">✕</button></div>`).join('');
+    $$('[data-att]', box).forEach((el) => (el.oninput = () => { list[+el.dataset.att].title = el.value; S.dirty = true; }));
+    $$('[data-attopen]', box).forEach((b) => (b.onclick = async () => { const r = await api.attachOpen(d.id, list[+b.dataset.attopen].file); if (!r) toast('الملف غير موجود على هذا الجهاز', 'err'); }));
+    $$('[data-attdel]', box).forEach((b) => (b.onclick = async () => {
+      const x = list[+b.dataset.attdel];
+      if (!(await confirmBox('حذف مرفق', `حذف «${x.title}» نهائياً؟`, 'حذف', 'danger'))) return;
+      await api.attachDelete(d.id, x.file); list.splice(+b.dataset.attdel, 1); S.dirty = true; renderAttachments();
+    }));
+  }
+  function renderHistory() {
+    const h = (S.draft.history || []).slice().reverse().slice(0, 30);
+    $('#histList').innerHTML = h.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>التاريخ والوقت</th><th>العملية</th><th>الجهة</th><th>الحقول</th></tr></thead><tbody>
+      ${h.map((x) => `<tr><td>${L.fmtDate(x.at.slice(0, 10))} ${x.at.slice(11, 16)}</td><td>${e(x.action)}</td><td>${e(x.by || '')}</td><td style="text-align:right;font-size:12.5px">${e((x.fields || []).join('، '))}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty" style="padding:14px">لا يوجد تعديلات مسجلة بعد</div>';
+  }
+  const FIELD_LABELS = { statNo: 'الرقم الإحصائي', name: 'الاسم', category: 'الصنف', position: 'المنصب', unit: 'المديرية', branch: 'الشعبة', fileCode: 'رمز الإضبارة', idNo: 'الهوية العسكرية', startRank: 'رتبة التعيين', status: 'الحالة', statusInfo: 'تفاصيل الحالة', martyr: 'الاستشهاد/الوفاة', birthDate: 'تاريخ الميلاد', civilId: 'هوية الأحوال', resCard: 'بطاقة السكن', contact: 'الاتصال', motherName: 'اسم الأم', spouses: 'الزوجات', children: 'الأبناء', appointments: 'أوامر التعيين', promotions: 'الترقيات', allowances: 'العلاوات', address: 'العنوان', directorates: 'المديريات', penalties: 'العقوبات', qadam: 'القدم', minor: 'المدة الأصغرية', credits: 'احتساب الخدمة', extensions: 'التمديد', transfers: 'النقل', interruptions: 'الانقطاع', absences: 'الغياب', thanks: 'كتب الشكر', education: 'التحصيل الدراسي', courses: 'الدورات', leaves: 'الإجازات', weapons: 'العهدة', injuries: 'الإصابات', attachments: 'المرفقات', notes: 'الملاحظات' };
   function updateNext() {
     const box = $('#nextBox'); if (!box) return;
+    const ab = L.absenceInfo(S.draft, settings());
+    const abHtml = ab.open ? `<div class="alert-banner mt" style="${ab.escaped ? 'border-color:var(--red);box-shadow:0 0 14px rgba(255,59,107,.4)' : ''}"><span class="big">${ab.escaped ? '⛔' : '⚠'}</span><span>${ab.escaped ? `<b style="color:var(--red)">دخل مرحلة الهروب الرسمي</b> — غائب منذ ${ab.days} يوم (الحد ${ab.limit} يوم)` : `غائب منذ ${ab.days} يوم — باقي ${ab.limit - ab.days} يوم قبل مرحلة الهروب الرسمي`}</span></div>` : '';
+    $('#absBanner').innerHTML = abHtml; if ($('#absBanner2')) $('#absBanner2').innerHTML = abHtml;
     const info = L.nextPromotion(S.draft, settings());
     $('#curRank').textContent = info.current;
     const al = L.allowanceInfo(S.draft, settings());
@@ -575,6 +691,22 @@
     d.qadam = clean(d.qadam, ['years', 'months', 'days']);
     d.extensions = clean(d.extensions, ['years', 'months']);
     d.transfers = clean(d.transfers, ['from', 'to']);
+    d.spouses = clean(d.spouses, ['name']); d.children = clean(d.children, ['name']);
+    d.credits = clean(d.credits, ['years', 'months', 'days']);
+    d.interruptions = clean(d.interruptions, ['from']); d.absences = clean(d.absences, ['from']);
+    d.thanks = clean(d.thanks, ['issuer', 'no', 'date', 'reason']);
+    d.education = clean(d.education, ['degree', 'major', 'institution']); d.courses = clean(d.courses, ['name']);
+    d.leaves = clean(d.leaves, ['type', 'from']); d.weapons = clean(d.weapons, ['type', 'number']); d.injuries = clean(d.injuries, ['date', 'type']);
+    if (d.credits.some((x) => !x.date) || d.thanks.some((x) => (+x.years || +x.months || +x.days) && !x.date)) { toast('أدخل تاريخ كتاب احتساب الخدمة / كتاب الشكر اللي يمنح قدم', 'err'); return; }
+    if (d.interruptions.some((x) => x.to && x.to < x.from) || d.absences.some((x) => x.returnDate && x.returnDate < x.from)) { toast('تاريخ العودة لازم بعد تاريخ الانقطاع / الغياب', 'err'); return; }
+    if (d.status === L.ACTIVE || !d.status) { d.statusInfo = {}; }
+    if (!['شهيد', 'متوفى'].includes(d.status)) delete d.martyr;
+    // الحالة التلقائية: الانقطاع المفتوح / العودة / الهروب الرسمي
+    const REASON_STATUS = { فصل: 'مفصول', طرد: 'مطرود', هروب: 'هارب من الخدمة' };
+    const lastInt = d.interruptions.slice().sort((x, y) => x.from.localeCompare(y.from)).pop();
+    if (lastInt && !lastInt.to && REASON_STATUS[lastInt.reason] && L.statusCfg(settings(), d.status).inLists) { d.status = REASON_STATUS[lastInt.reason]; toast(`تغيّرت الحالة إلى «${d.status}» بسبب الانقطاع المفتوح`, 'err'); }
+    if (lastInt && lastInt.to && Object.values(REASON_STATUS).includes(d.status)) { d.status = L.ACTIVE; toast('عاد للخدمة — تغيّرت الحالة إلى «مستمر بالخدمة»', 'ok'); }
+    if (L.absenceInfo(d, settings()).escaped && d.status === L.ACTIVE) { d.status = 'هارب من الخدمة'; toast('دخل مرحلة الهروب الرسمي — تغيّرت الحالة إلى «هارب من الخدمة»', 'err'); }
     d.unit = String(d.unit || '').trim();
     const old = members().find((m) => m.id === d.id);
     if (old && old.unit && d.unit && old.unit !== d.unit && !d.transfers.some((t) => t.from === old.unit && t.to === d.unit)) {
@@ -592,6 +724,11 @@
     }
     const { _photo, ...rec } = d;
     rec.updatedAt = new Date().toISOString();
+    const norm = (v) => { const c = (x) => (Array.isArray(x) ? x.map(c).filter((y) => y !== '') : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k2, y]) => [k2, c(y)]).filter(([, y]) => y !== '' && !(Array.isArray(y) && !y.length) && !(y && typeof y === 'object' && !Object.keys(y).length))) : x ?? ''); const r = c(v); return JSON.stringify(Array.isArray(r) && !r.length ? '' : r && typeof r === 'object' && !Object.keys(r).length ? '' : r); };
+    const changed = old ? [...new Set([...Object.keys(old), ...Object.keys(rec)])].filter((k) => !['updatedAt', 'createdAt', 'history', 'hasPhoto', 'photoFile', 'category'].includes(k) && norm(old[k]) !== norm(rec[k])).map((k) => FIELD_LABELS[k] || k) : [];
+    if (old && (old.category || 'x') !== (rec.category || 'x') && old.category) changed.push('الصنف');
+    if (_photo !== undefined) changed.push('الصورة');
+    if (!old || changed.length) rec.history = [...(rec.history || []), { at: rec.updatedAt, by: settings().org2, action: old ? 'تعديل' : 'إضافة', fields: changed }].slice(-100);
     const i = members().findIndex((m) => m.id === d.id);
     if (i >= 0) members()[i] = rec; else { rec.createdAt = rec.updatedAt; members().push(rec); }
     if (!(await persist())) return;
@@ -786,7 +923,7 @@
   function retList() {
     const st = settings();
     const retired = retState.range === 'retired';
-    return members().filter((m) => (retired ? m.status === 'متقاعد' : L.isActive(m))).map((m) => ({ m, r: L.retirementInfo(m, st) })).filter(({ m, r }) => {
+    return members().filter((m) => (retired ? m.status === 'متقاعد' : act(m))).map((m) => ({ m, r: L.retirementInfo(m, st) })).filter(({ m, r }) => {
       if (retState.group !== 'all' && L.categoryOf(m, st) !== retState.group) return false;
       if (retired) return true;
       if (!r) return retState.range === 'nobirth';
@@ -863,6 +1000,79 @@
     } catch (err) { toast('خطأ: ' + err.message, 'err'); }
   }
 
+  /* ============ الموقف التفصيلي ============ */
+  const DT = { tab: 'summary', cat: 'all', unit: '', q: '' };
+  function viewDetails() {
+    const st = settings();
+    const inList = members().filter(act);
+    const byCat = (list, c) => list.filter((m) => L.categoryOf(m, st) === c).length;
+    const others = L.statusList(st).filter((x) => x.name !== L.ACTIVE).map((x) => x.name);
+    const absentCount = members().filter((m) => L.absenceInfo(m, st).open).length;
+    $('#view').innerHTML = `
+      <div class="view-title"><h2>الموقف <span>التفصيلي</span></h2>
+        <div class="search"><input id="dQ" placeholder="بحث برمز الإضبارة (م / 13) أو الاسم أو الرقم" value="${e(DT.q)}"></div></div>
+      <div class="stats">
+        <div class="stat" style="--c:var(--cyan)"><div class="l">المستمرين الكلي</div><div class="n">${inList.length}</div><div class="s">يشمل المنسّبين والمكلّفين</div></div>
+        ${Object.entries(L.CATEGORIES).map(([k, v], i) => `<div class="stat" style="--c:${['var(--green)', 'var(--gold)', 'var(--pink)', 'var(--red)'][i]}"><div class="l">${v}</div><div class="n">${byCat(inList, k)}</div><div class="s">مستمر</div></div>`).join('')}
+      </div>
+      <div class="form-nav" id="dTabs" style="position:static">
+        <button class="chip ${DT.tab === 'summary' ? 'gold' : ''}" data-t="summary">الملخص</button>
+        ${others.map((s) => `<button class="chip ${DT.tab === s ? 'gold' : ''}" data-t="${e(s)}">${e(s)} <b>${members().filter((m) => m.status === s).length}</b></button>`).join('')}
+        <button class="chip ${DT.tab === 'absent' ? 'gold' : ''}" data-t="absent">الغائبين <b>${absentCount}</b></button>
+      </div>
+      <div class="card"><div class="toolbar">
+        <label class="f">الصنف<select id="dCat"><option value="all">الكل</option>${Object.entries(L.CATEGORIES).map(([k, v]) => `<option value="${k}" ${DT.cat === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="f">المديرية / القسم<select id="dUnit"><option value="">الكل</option>${unitsList().map((u) => `<option ${u === DT.unit ? 'selected' : ''}>${e(u)}</option>`).join('')}</select></label>
+        ${expBtns('d')}</div></div>
+      <div class="card"><h3 id="dTitle"></h3><div id="dBody"></div></div>`;
+    $$('#dTabs [data-t]').forEach((b) => (b.onclick = () => { DT.tab = b.dataset.t; DT.q = ''; viewDetails(); }));
+    $('#dCat').onchange = (ev) => { DT.cat = ev.target.value; renderDetails(); };
+    $('#dUnit').onchange = (ev) => { DT.unit = ev.target.value; renderDetails(); };
+    $('#dQ').oninput = (ev) => { DT.q = ev.target.value; renderDetails(); };
+    bindExp('d', (k) => { const t = detailsTable(); listExport(k, t.title, t.headers, t.rows, 'الموقف التفصيلي', t.headers.map((_, i) => (i === 0 ? 5 : Math.floor(95 / (t.headers.length - 1))))); });
+    renderDetails();
+  }
+  function detailsTable() {
+    const st = settings();
+    const flt = (m) => (DT.cat === 'all' || L.categoryOf(m, st) === DT.cat) && (!DT.unit || (m.unit || '') === DT.unit);
+    const base = (m) => [m.fileCode || '', m.statNo, m.name, L.CATEGORIES[L.categoryOf(m, st)], L.currentRank(m, st), m.unit || ''];
+    const BH = ['رمز الإضبارة', 'الرقم الإحصائي', 'الاسم', 'الصنف', 'الرتبة / الدرجة', 'المديرية'];
+    const q = L.toWesternDigits(DT.q).replace(/\s+/g, '').trim();
+    if (q) {
+      const list = members().filter((m) => [m.fileCode, m.name, m.statNo].some((x) => String(x || '').replace(/\s+/g, '').includes(q)));
+      return { title: `نتائج البحث عن «${DT.q}»`, headers: ['ت', ...BH, 'الحالة'], rows: list.map((m, i) => [i + 1, ...base(m), m.status || L.ACTIVE]), ids: list.map((m) => m.id) };
+    }
+    if (DT.tab === 'summary') {
+      const names = L.statusList(st).map((x) => x.name);
+      const cats = Object.entries(L.CATEGORIES);
+      const rows = names.map((n) => { const ms = members().filter((m) => (m.status || L.ACTIVE) === n).filter(flt); return [n, ...cats.map(([k]) => ms.filter((m) => L.categoryOf(m, st) === k).length), ms.length]; });
+      const ab = members().filter(flt).filter((m) => L.absenceInfo(m, st).open);
+      rows.push(['غائب حالياً', ...cats.map(([k]) => ab.filter((m) => L.categoryOf(m, st) === k).length), ab.length]);
+      return { title: 'ملخص الحالات حسب الصنف', headers: ['الحالة', ...cats.map(([, v]) => v), 'المجموع'], rows };
+    }
+    if (DT.tab === 'absent') {
+      const list = members().filter(flt).map((m) => ({ m, a: L.absenceInfo(m, st) })).filter((x) => x.a.open).sort((x, y) => y.a.days - x.a.days);
+      return { title: 'الغائبين حالياً', headers: ['ت', ...BH, 'تاريخ الغياب', 'الأيام', 'الوضع'], rows: list.map(({ m, a }, i) => [i + 1, ...base(m), L.fmtDate(a.open.from), a.days, a.escaped ? 'دخل مرحلة الهروب الرسمي' : `باقي ${a.limit - a.days} يوم`]), ids: list.map((x) => x.m.id) };
+    }
+    const s = DT.tab, cfg = L.statusCfg(st, s);
+    const list = members().filter((m) => m.status === s).filter(flt);
+    const mart = s === 'شهيد' || s === 'متوفى';
+    const h = ['ت', ...BH, ...(cfg.toField ? ['الجهة إليها'] : []), 'جهة الأمر', 'رقم الأمر', 'تاريخ الأمر', ...(mart ? [s === 'شهيد' ? 'تاريخ الاستشهاد' : 'تاريخ الوفاة', 'المجلس التحقيقي', 'أمر المصادقة'] : [])];
+    const rows = list.map((m, i) => {
+      const si = m.statusInfo || {}, mr = m.martyr || {};
+      return [i + 1, ...base(m), ...(cfg.toField ? [si.to || ''] : []), si.issuer || '', si.orderNo || '', L.fmtDate(si.date),
+        ...(mart ? [L.fmtDate(s === 'شهيد' ? mr.martyrDate : mr.deathDate), [mr.councilNo, mr.councilBook && `كتاب ${mr.councilBook}`, L.fmtDate(mr.councilDate)].filter(Boolean).join(' / '), [mr.approvalNo, L.fmtDate(mr.approvalDate)].filter(Boolean).join(' / ')] : [])];
+    });
+    return { title: `${s} (${list.length})`, headers: h, rows, ids: list.map((m) => m.id) };
+  }
+  function renderDetails() {
+    const t = detailsTable();
+    $('#dTitle').textContent = t.title;
+    $('#dBody').innerHTML = t.rows.length ? `<div class="tbl-wrap"><table class="t"><thead><tr>${t.headers.map((x) => `<th>${e(x)}</th>`).join('')}</tr></thead><tbody>
+      ${t.rows.map((r, i) => `<tr ${t.ids ? `data-edit="${t.ids[i]}" style="cursor:pointer"` : ''}>${r.map((v, j) => `<td style="${j === 3 ? 'font-weight:800' : ''}">${e(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد</div>';
+    bindCommon();
+  }
+
   /* ============ الشعار المخصص ============ */
   $('#logoInput').addEventListener('change', async (ev) => {
     const f = ev.target.files[0]; ev.target.value = '';
@@ -896,7 +1106,7 @@
 
   function summaryData() {
     const st = settings();
-    const act = members().filter(L.isActive).filter(groupFilter);
+    const act = members().filter(act).filter(groupFilter);
     const ranks = st.ranks.filter((r) => act.some((m) => L.currentRank(m, st) === r.name));
     const units = [...new Set(act.map((m) => m.unit || 'غير محدد'))].sort((a, b) => a.localeCompare(b, 'ar'));
     const rows = units.map((u) => {
@@ -906,9 +1116,9 @@
     const total = ['المجموع', ...ranks.map((_, i) => rows.reduce((t, r) => t + r[i + 1], 0)), act.length];
     const statusRows = [...new Set(members().map((m) => m.unit || 'غير محدد'))].sort((a, b) => a.localeCompare(b, 'ar')).map((u) => {
       const ms = members().filter(groupFilter).filter((m) => (m.unit || 'غير محدد') === u);
-      return [u, ...L.STATUSES.map((s) => ms.filter((m) => (m.status || L.STATUSES[0]) === s).length), ms.length];
+      return [u, ...statusNames().map((s) => ms.filter((m) => (m.status || L.ACTIVE) === s).length), ms.length];
     });
-    return { headers: ['المديرية / القسم', ...ranks.map((r) => r.name), 'المجموع'], rows, total, statusHeaders: ['المديرية / القسم', ...L.STATUSES, 'المجموع'], statusRows };
+    return { headers: ['المديرية / القسم', ...ranks.map((r) => r.name), 'المجموع'], rows, total, statusHeaders: ['المديرية / القسم', ...statusNames(), 'المجموع'], statusRows };
   }
   function uSummary() {
     const d = summaryData();
@@ -926,7 +1136,7 @@
   }
   function missingData() {
     const st = settings();
-    return members().filter(L.isActive).filter(groupFilter).filter((m) => !U.unit || (m.unit || '') === U.unit)
+    return members().filter(act).filter(groupFilter).filter((m) => !U.unit || (m.unit || '') === U.unit)
       .map((m) => ({ m, c: L.completeness(m, st) })).filter(({ c }) => c.pct < 100)
       .sort((a, b) => String(a.m.unit || '').localeCompare(String(b.m.unit || ''), 'ar') || a.c.pct - b.c.pct);
   }
@@ -952,6 +1162,8 @@
     ['status', ['الحالة']], ['birthDate', ['تاريخ الميلاد', 'المواليد']], ['appointDate', ['تاريخ التعيين']], ['appointNo', ['رقم أمر التعيين', 'رقم امر التعيين']],
     ['startRank', ['الرتبة عند التعيين']], ['gov', ['المحافظة']], ['district', ['القضاء']], ['hay', ['الحي']], ['mahalla', ['محلة', 'المحلة']], ['zuqaq', ['زقاق', 'الزقاق']],
     ['type', ['دار / شقة', 'دار/شقة']], ['houseNo', ['رقم الدار / الشقة', 'رقم الدار']], ['building', ['العمارة']], ['notes', ['ملاحظات']],
+    ['fileCode', ['رمز الإضبارة']], ['branch', ['الشعبة / الوحدة', 'الشعبة', 'الوحدة']], ['motherName', ['اسم الأم الثلاثي', 'اسم الأم', 'اسم الام']], ['phone', ['رقم الهاتف', 'الهاتف']],
+    ['blood', ['فصيلة الدم']], ['civilNo', ['رقم هوية الأحوال المدنية', 'رقم هوية الأحوال']], ['resNo', ['رقم بطاقة السكن']], ['position', ['المنصب']], ['category', ['الصنف']],
   ];
   function templateSheet() {
     const h = IMPORT_COLS.map(([, n]) => n[0]);
@@ -976,12 +1188,16 @@
       const rank = g('rank'), start = g('startRank') || settings().ranks[0].name;
       if (rank && L.rankIndex(settings(), rank) < 0) bad.push(`صف ${hi + n + 2}: رتبة غير معروفة «${rank}»`);
       const rankDate = dt('rankDate');
-      const m = { id: uid(), statNo, name: g('name').replace(/[0-9٠-٩]/g, '').replace(/\s+/g, ' ').trim(), idNo: L.onlyDigits(g('idNo')), unit: g('unit'), status: L.STATUSES.includes(g('status')) ? g('status') : L.STATUSES[0],
+      const m = { id: uid(), statNo, name: g('name').replace(/[0-9٠-٩]/g, '').replace(/\s+/g, ' ').trim(), idNo: L.onlyDigits(g('idNo')), unit: g('unit'), status: statusNames().includes(g('status')) ? g('status') : L.ACTIVE,
         birthDate: dt('birthDate'), startRank: L.rankIndex(settings(), start) >= 0 ? start : settings().ranks[0].name,
         appointments: (g('appointDate') || g('appointNo')) ? [{ no: L.onlyDigits(g('appointNo')), date: dt('appointDate'), issuer: '' }] : [],
         promotions: rank && L.rankIndex(settings(), rank) >= 0 && (rank !== start || rankDate) && rank !== start ? [{ rank, no: '', date: rankDate }] : [],
         address: { gov: g('gov'), district: g('district'), hay: g('hay'), mahalla: g('mahalla'), zuqaq: g('zuqaq'), type: ['دار', 'شقة'].includes(g('type')) ? g('type') : '', houseNo: g('houseNo'), building: g('building') },
-        directorates: [], penalties: [], qadam: [], extensions: [], transfers: [], notes: g('notes'), hasPhoto: false };
+        directorates: [], penalties: [], qadam: [], extensions: [], transfers: [], notes: g('notes'), hasPhoto: false,
+        fileCode: g('fileCode'), branch: g('branch'), motherName: g('motherName').replace(/[0-9٠-٩]/g, ''), position: g('position'),
+        contact: { phone: L.onlyDigits(g('phone')), blood: g('blood') }, civilId: { no: L.onlyDigits(g('civilNo')) }, resCard: { no: L.onlyDigits(g('resNo')) },
+        category: (Object.entries(L.CATEGORIES).find(([, v]) => v === g('category') || v.startsWith(g('category') || '§')) || [])[0] || undefined };
+      if (!m.category) delete m.category;
       if (m.promotions.length && !m.promotions[0].date) bad.push(`صف ${hi + n + 2}: الرتبة «${rank}» بدون تاريخ نيلها`);
       out.push(m);
     });
@@ -1074,7 +1290,8 @@
   }
   function mergeExcelInto(ex, inc) {
     const out = structuredClone(ex);
-    for (const k of ['name', 'idNo', 'unit', 'status', 'birthDate', 'notes']) if (inc[k]) out[k] = inc[k];
+    for (const k of ['name', 'idNo', 'unit', 'status', 'birthDate', 'notes', 'fileCode', 'branch', 'motherName', 'position', 'category']) if (inc[k]) out[k] = inc[k];
+    for (const o of ['contact', 'civilId', 'resCard']) for (const [k, v] of Object.entries(inc[o] || {})) if (v) (out[o] = out[o] || {})[k] = v;
     for (const k of Object.keys(inc.address || {})) if (inc.address[k]) (out.address = out.address || {})[k] = inc.address[k];
     if (inc.appointments.length && !(out.appointments || []).length) out.appointments = inc.appointments;
     const p = inc.promotions[0];
@@ -1120,7 +1337,7 @@
     $('#view').innerHTML = `
       <div class="view-title"><h2>التصدير <span>والطباعة</span></h2>
         <div class="toolbar"><select id="eRank">${rankOptions(expState.rank, 'كل الرتب')}</select>
-          <select id="eStatus"><option value="">كل الحالات</option>${L.STATUSES.map((s) => `<option ${s === expState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+          <select id="eStatus"><option value="">كل الحالات</option>${statusNames().map((s) => `<option ${s === expState.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
           <span class="chip gold" id="eCount"></span></div></div>
       <div class="export-grid">
         <div class="export-tile" data-x="excel"><span class="ic">📊</span><b>Excel</b><span>كل المعلومات — صف لكل منتسب</span></div>
@@ -1130,7 +1347,7 @@
       </div>
       <div class="card mt"><h3>طباعة أو تصدير منتسب واحد</h3>
         <div class="muted">من صفحة «المنتسبين» استخدم الأزرار بجانب كل منتسب، أو من داخل استمارته.</div></div>`;
-    const list = () => members().filter((m) => (!expState.rank || L.currentRank(m, settings()) === expState.rank) && (!expState.status || (m.status || L.STATUSES[0]) === expState.status));
+    const list = () => members().filter((m) => (!expState.rank || L.currentRank(m, settings()) === expState.rank) && (!expState.status || (m.status || L.ACTIVE) === expState.status));
     const upd = () => { $('#eCount').textContent = `${list().length} منتسب`; };
     $('#eRank').onchange = (ev) => { expState.rank = ev.target.value; upd(); };
     $('#eStatus').onchange = (ev) => { expState.status = ev.target.value; upd(); };
@@ -1168,6 +1385,17 @@
           <label class="f">مدة العلاوة — الضباط (سنة)<input class="num" id="sAlO" value="${st.allowanceYears.officer}"></label>
           <label class="f">مدة العلاوة — المدنيين (سنة)<input class="num" id="sAlC" value="${st.allowanceYears.civil}"></label></div></div></div>
       </div>
+      <div class="grid g2">
+        <div class="card"><h3>الشعب / الوحدات</h3>
+          <div class="flex"><input id="brNew" placeholder="اسم الشعبة أو الوحدة" style="flex:1"><button class="btn pink" id="brAdd">＋ إضافة</button></div>
+          <div class="flex mt" id="brList"></div></div>
+        <div class="card"><h3>مرحلة الهروب الرسمي (أيام الغياب)</h3>
+          <div class="grid g4">${Object.entries(L.CATEGORIES).map(([k, v]) => `<label class="f">${v}<input class="num esc" data-c="${k}" value="${st.escapeDays[k]}"></label>`).join('')}</div>
+          <div class="muted mt" style="font-size:13px">إذا الغائب ما رجع وعبر هالعدد من الأيام، يدخل مرحلة الهروب الرسمي وتتغير حالته عند الحفظ</div></div>
+      </div>
+      <div class="card"><h3>الحالات <span class="act"><button class="btn sm pink" id="stAdd">＋ إضافة حالة</button></span></h3>
+        <div class="muted" style="font-size:13px;margin:-6px 0 12px">«جهة إليها» = تطلب الجهة المنقول/المنسّب/المكلّف إليها — «بالقوائم» = يظهر بالترقيات والعلاوات والتقاعد</div>
+        <div id="stRows"></div></div>
       <div class="card"><h3>تسلسل الرتب ومدد الترقية <span class="act"><button class="btn sm pink" id="rAdd">＋ إضافة رتبة</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 12px">المدة = عدد السنين المطلوبة بالرتبة السابقة للوصول إلى هذه الرتبة. الترقية تكون ضمن نفس الفئة فقط (المراتب أو الضباط)</div>
         <div id="rankRows"></div></div>
@@ -1203,6 +1431,28 @@
       $$('[data-rd]').forEach((b) => (b.onclick = () => { if (ranks.length > 2) { ranks.splice(+b.dataset.rd, 1); drawRanks(); } }));
     };
     drawRanks();
+    const branches = [...(st.branches || [])];
+    const drawBr = () => {
+      $('#brList').innerHTML = branches.length ? branches.map((b, i) => `<span class="chip gold" style="padding:6px 12px">${e(b)} <a data-brd="${i}" style="cursor:pointer;color:var(--red);margin-right:6px">✕</a></span>`).join('') : '<span class="muted">لا توجد شعب بعد</span>';
+      $$('[data-brd]').forEach((a) => (a.onclick = () => { branches.splice(+a.dataset.brd, 1); drawBr(); }));
+    };
+    drawBr();
+    $('#brAdd').onclick = () => { const v = $('#brNew').value.trim(); if (!v) return; if (!branches.includes(v)) branches.push(v); $('#brNew').value = ''; drawBr(); };
+    $('#brNew').onkeydown = (ev) => { if (ev.key === 'Enter') $('#brAdd').click(); };
+    const statuses = L.statusList(st).map((x) => ({ ...x }));
+    const drawSt = () => {
+      $('#stRows').innerHTML = statuses.map((x, i) => `<div class="rank-row" style="grid-template-columns:34px 1.6fr auto auto auto"><div class="idx" style="font-size:13px">${i + 1}</div>
+        <input data-stn="${i}" value="${e(x.name)}" ${x.fixed ? 'disabled' : ''}>
+        <label class="flex" style="font-weight:700;font-size:13px"><input type="checkbox" data-stt="${i}" ${x.toField ? 'checked' : ''} ${x.fixed ? 'disabled' : ''}> جهة إليها</label>
+        <label class="flex" style="font-weight:700;font-size:13px"><input type="checkbox" data-stl="${i}" ${x.inLists ? 'checked' : ''} ${x.fixed ? 'disabled' : ''}> بالقوائم</label>
+        <button class="btn sm icon danger" data-std="${i}" ${x.fixed ? 'disabled' : ''}>✕</button></div>`).join('');
+      $$('[data-stn]').forEach((x) => (x.oninput = () => { statuses[+x.dataset.stn].name = x.value.trim(); }));
+      $$('[data-stt]').forEach((x) => (x.onchange = () => { statuses[+x.dataset.stt].toField = x.checked; }));
+      $$('[data-stl]').forEach((x) => (x.onchange = () => { statuses[+x.dataset.stl].inLists = x.checked; }));
+      $$('[data-std]').forEach((b) => (b.onclick = () => { statuses.splice(+b.dataset.std, 1); drawSt(); }));
+    };
+    drawSt();
+    $('#stAdd').onclick = () => { statuses.push({ name: '', toField: false, inLists: false }); drawSt(); $$('[data-stn]').pop().focus(); };
     $('#rAdd').onclick = () => { const lg = L.groupOf(ranks[ranks.length - 1]); ranks.push({ name: '', years: lg === 'officer' ? 4 : 3, group: lg }); drawRanks(); $$('[data-rn]').pop().focus(); };
     $$('#view input.num').forEach((x) => x.addEventListener('input', () => { x.value = L.onlyDigits(x.value); }));
     $('#pwSave').onclick = async () => {
@@ -1216,7 +1466,7 @@
     $('#logoPick').onclick = () => $('#logoInput').click();
     $('#logoReset').onclick = async () => { applyLogo(await api.resetLogo()); $('#logoPrev').src = S.logo; toast('تم إرجاع الشعار الافتراضي', 'ok'); };
     $('#mirNow').onclick = async () => { if (await api.mirrorNow()) toast('تم تحديث ملف النسخة التلقائية ✔', 'ok'); };
-    $('#bkExp').onclick = async () => { const f = await api.backupExport(); if (f) toast('تم حفظ النسخة الاحتياطية: ' + f, 'ok'); };
+    $('#bkExp').onclick = async () => { const f = await api.backupExport(undefined, true); if (f) toast('تم حفظ النسخة الاحتياطية (مع المرفقات): ' + f, 'ok'); };
     $('#bkImp').onclick = async () => {
       if (!(await confirmBox('استرجاع نسخة احتياطية', 'سيتم استبدال كل البيانات الحالية بالنسخة المختارة.\n(تُحفظ نسخة من البيانات الحالية تلقائياً قبل الاسترجاع)', 'متابعة', 'danger'))) return;
       try {
@@ -1231,6 +1481,8 @@
       const names = ranks.map((r) => r.name);
       if (names.some((n) => !n)) return toast('اسم الرتبة لا يمكن أن يكون فارغاً', 'err');
       if (new Set(names).size !== names.length) return toast('يوجد اسم رتبة مكرر', 'err');
+      const sn = statuses.map((x) => x.name);
+      if (sn.some((n) => !n) || new Set(sn).size !== sn.length) return toast('أسماء الحالات لازم تكون مكتوبة وغير مكررة', 'err');
       const jan = +$('#sJan').value, jul = +$('#sJul').value;
       if (!(jan >= 1 && jan <= 31 && jul >= 1 && jul <= 31)) return toast('يوم الوجبة يجب أن يكون بين 1 و 31', 'err');
       Object.assign(st, {
@@ -1240,6 +1492,7 @@
         retireAgeNco: +$('#sRetN').value || 60, retireAgeOfficer: +$('#sRetO').value || 60, retireAgeCivil: +$('#sRetC').value || 60, retireWarnMonths: +$('#sRetW').value || 0,
         allowanceYears: { nco: +$('#sAlN').value || 1, officer: +$('#sAlO').value || 1, civil: +$('#sAlC').value || 1 },
         requiredFields: $$('.reqf').filter((x) => x.checked).map((x) => x.value),
+        branches, statuses, escapeDays: Object.fromEntries($$('.esc').map((x) => [x.dataset.c, +x.value || 15])),
       });
       if (await persist()) { applyOrg(); resetLockTimer(); S.promo = null; toast('تم حفظ الإعدادات ✔', 'ok'); viewSettings(); }
     };

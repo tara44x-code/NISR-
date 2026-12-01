@@ -113,4 +113,28 @@ assert.strictEqual(ai.count, 1); assert.strictEqual(ai.nextLabel, 'العلاو�
 assert.strictEqual(L.eligibleAllowances([al], S, '2026-07-31', 'all').length, 1);
 assert.strictEqual(L.eligibleAllowances([al], S, '2026-07-31', 'officer').length, 0);
 assert.strictEqual(L.categoryOf({ startRank: 'نقيب' }, S), 'officer');
+// v1.7: الحالات، الانقطاع، الغياب، احتساب الخدمة، كتب الشكر
+const S7 = L.normalizeSettings({});
+assert.ok(L.isActive({ status: 'تنسيب' }, S7)); assert.ok(L.isActive({ status: 'تكليف' }, S7));
+assert.ok(!L.isActive({ status: 'منقول' }, S7)); assert.ok(!L.isActive({ status: 'شهيد' }, S7));
+// انقطاع 2024-01-09 لغاية 2026-01-09 والمدة السابقة تُحتسب: الترقية تتأخر سنتين
+const it = { promotions: [{ rank: 'عريف', date: '2023-01-09' }], interruptions: [{ from: '2024-01-09', to: '2026-01-09', prevCounted: 'yes' }] };
+assert.strictEqual(L.nextPromotion(it, S7).due, '2028-01-09');
+// لا تُحتسب: تبدأ من العودة
+const it2 = { ...it, interruptions: [{ from: '2024-01-09', to: '2026-01-09', prevCounted: 'no' }] };
+assert.strictEqual(L.lastRankDate(it2), '2026-01-09');
+assert.strictEqual(L.nextPromotion(it2, S7).due, '2029-01-09');
+assert.ok(!L.isActive({ interruptions: [{ from: '2025-01-01' }] }, S7));
+// الغياب والهروب الرسمي
+const ab = { category: 'nco', absences: [{ from: L.addYMD(L.todayISO(), 0, 0, -20) }] };
+assert.ok(L.absenceInfo(ab, S7).escaped); assert.ok(!L.isActive(ab, S7));
+assert.ok(!L.absenceInfo({ category: 'nco', absences: [{ from: L.addYMD(L.todayISO(), 0, 0, -5) }] }, S7).escaped);
+assert.ok(L.absenceInfo({ category: 'officer', absences: [{ from: L.addYMD(L.todayISO(), 0, 0, -12) }] }, S7).escaped);
+// كتاب شكر بقدم 6 أشهر يقدّم وجبة
+const th = { promotions: [{ rank: 'ر.عرفاء', date: '2026-07-14' }], thanks: [{ months: '6', date: '2027-02-01' }] };
+assert.strictEqual(L.nextPromotion(th, S7).due, '2029-01-09');
+// احتساب خدمة للتقاعد فقط ما يغير الترقية لكن يزيد الخدمة
+const cr = { appointments: [{ date: '2010-01-01' }], credits: [{ years: '2', date: '2015-01-01', applyTo: 'retire' }] };
+assert.strictEqual(L.nextPromotion(cr, S7).qPool, 0);
+assert.strictEqual(L.serviceInfo(cr, '2020-01-01').actual.y, 12);
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

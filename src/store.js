@@ -12,6 +12,7 @@ class Store {
     this.photos = path.join(dir, 'photos');
     this.backups = path.join(dir, 'backups');
     this.logoFile = path.join(dir, 'logo.png');
+    this.attachDir = path.join(dir, 'attachments');
     for (const d of [dir, this.photos, this.backups]) fs.mkdirSync(d, { recursive: true });
   }
   static hash(pw) { return crypto.createHash('sha256').update('NISR::' + String(pw)).digest('hex'); }
@@ -97,14 +98,38 @@ class Store {
   deletePhoto(id) { const p = this.photoPath(id); if (fs.existsSync(p)) fs.unlinkSync(p); }
 
   /* نسخة احتياطية كاملة بملف واحد (بيانات + صور) */
-  exportBackup() {
+  /* مرفقات المنتسب: NISR-Data/attachments/<id>/ */
+  memberAttachDir(id) { return path.join(this.attachDir, Store.safeName(id) || 'x'); }
+  addAttachments(id, files) {
+    const dir = this.memberAttachDir(id);
+    fs.mkdirSync(dir, { recursive: true });
+    return files.map((f) => {
+      const base = Store.safeName(path.basename(f)) || 'file';
+      const stored = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${base}`;
+      fs.copyFileSync(f, path.join(dir, stored));
+      return { name: path.basename(f), file: stored, size: fs.statSync(f).size, addedAt: new Date().toISOString() };
+    });
+  }
+  attachmentPath(id, file) { return path.join(this.memberAttachDir(id), Store.safeName(file)); }
+  deleteAttachment(id, file) { const p = this.attachmentPath(id, file); if (fs.existsSync(p)) fs.unlinkSync(p); }
+  deleteAllAttachments(id) { const d = this.memberAttachDir(id); if (fs.existsSync(d)) fs.rmSync(d, { recursive: true, force: true }); }
+  exportBackup(withAttachments) {
     const data = this.load();
     const photos = {};
     for (const f of fs.readdirSync(this.photos)) {
       if (f.endsWith('.jpg')) photos[f.slice(0, -4)] = fs.readFileSync(path.join(this.photos, f)).toString('base64');
     }
     const logo = fs.existsSync(this.logoFile) ? fs.readFileSync(this.logoFile).toString('base64') : null;
-    return JSON.stringify({ nisrBackup: 1, createdAt: new Date().toISOString(), unit: data.settings && data.settings.org2, data, photos, logo });
+    let attachments = null;
+    if (withAttachments && fs.existsSync(this.attachDir)) {
+      attachments = {};
+      for (const id of fs.readdirSync(this.attachDir)) {
+        const d = path.join(this.attachDir, id);
+        if (!fs.statSync(d).isDirectory()) continue;
+        for (const f of fs.readdirSync(d)) attachments[`${id}/${f}`] = fs.readFileSync(path.join(d, f)).toString('base64');
+      }
+    }
+    return JSON.stringify({ nisrBackup: 1, createdAt: new Date().toISOString(), unit: data.settings && data.settings.org2, data, photos, logo, attachments });
   }
   importBackup(text, silent) {
     const b = JSON.parse(text);
@@ -113,6 +138,12 @@ class Store {
     this.writeMain(b.data);
     for (const [id, b64] of Object.entries(b.photos || {})) fs.writeFileSync(this.photoPath(id), Buffer.from(b64, 'base64'));
     if (b.logo) fs.writeFileSync(this.logoFile, Buffer.from(b.logo, 'base64'));
+    for (const [k, b64] of Object.entries(b.attachments || {})) {
+      const [id, f] = k.split('/');
+      const dir = this.memberAttachDir(id);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, Store.safeName(f)), Buffer.from(b64, 'base64'));
+    }
     return b.data;
   }
 }

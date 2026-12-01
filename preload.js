@@ -28,5 +28,9 @@ contextBridge.exposeInMainWorld('api', {
   exportPdf: call('export:pdf'),
   printHtml: call('print:html'),
   backupExport: call('backup:export'),
+  attachAdd: call('attach:add'),
+  attachOpen: call('attach:open'),
+  attachDelete: call('attach:delete'),
+  attachDeleteAll: call('attach:deleteAll'),
   backupImport: call('backup:import'),
 });

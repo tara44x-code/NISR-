@@ -197,6 +197,16 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .r-alw { grid-template-columns: 34px 1.3fr 1.5fr .9fr 1fr 40px; }
 .r-dir { grid-template-columns: 34px 2fr 1fr 1fr 1fr 40px; }
 .r-pen { grid-template-columns: 34px 2fr 1fr 1fr 40px; }
+.r-n3 { grid-template-columns: 34px 1fr 1fr 1.5fr 40px; }
+.r-n4 { grid-template-columns: 34px 1.4fr 1fr 1.2fr 1.2fr 40px; }
+.r-n5 { grid-template-columns: 34px 1.3fr 1fr 1fr 1fr 1fr 40px; }
+.r-wrap { grid-template-columns: repeat(4, 1fr); }
+.r-wrap > .idx { grid-column: 1 / -1; margin-bottom: 0; }
+.r-wrap > .btn { grid-column: -2 / -1; justify-self: end; width: 40px; }
+.r-att { grid-template-columns: 34px 2fr 1.4fr auto 40px; }
+.form-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 16px; position: sticky; top: -26px; z-index: 6; padding: 8px 0; background: rgba(4, 6, 12, .85); backdrop-filter: blur(6px); }
+.form-nav .chip { cursor: pointer; background: rgba(0, 240, 255, .06); }
+.form-nav .chip:hover { box-shadow: var(--glow); }
 .r-trf { grid-template-columns: 34px 1.3fr 1.3fr .8fr 1fr 1.3fr 40px; }
 .r-ext { grid-template-columns: 34px .5fr .5fr 1.4fr .8fr 1fr 1.4fr 40px; }
 .ro.red { color: var(--red); border-color: rgba(255, 59, 107, .6); background: rgba(255, 59, 107, .08); box-shadow: 0 0 10px rgba(255, 59, 107, .35); }
@@ -245,3 +255,4 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .export-tile span { font-size: 12.5px; color: var(--muted); }
 
 .rank-box { font-size: 18px; justify-content: center; color: var(--gold); border: 1px solid rgba(243, 201, 105, .6); background: linear-gradient(180deg, rgba(243, 201, 105, .14), rgba(243, 201, 105, .04)); box-shadow: var(--glow-gold); }
+.card { scroll-margin-top: 90px; }
