@@ -137,4 +137,12 @@ assert.strictEqual(L.nextPromotion(th, S7).due, '2029-01-09');
 const cr = { appointments: [{ date: '2010-01-01' }], credits: [{ years: '2', date: '2015-01-01', applyTo: 'retire' }] };
 assert.strictEqual(L.nextPromotion(cr, S7).qPool, 0);
 assert.strictEqual(L.serviceInfo(cr, '2020-01-01').actual.y, 12);
+// v1.8: العلاوات على الوجبات، والإيقاف
+assert.strictEqual(L.allowanceInfo({ promotions: [{ rank: 'عريف', date: '2025-07-20' }] }, S7).due, '2027-01-09');
+const hd = { promotions: [{ rank: 'نقيب', date: '2020-01-09' }], promoHold: true };
+assert.ok(L.nextPromotion(hd, S7).hold);
+assert.strictEqual(L.eligibleList([hd], S7, 2027, 'jan', 'all').length, 0);
+assert.strictEqual(L.eligibleAllowances([hd], S7, '2027-01-09', 'all').length, 1);
+const eb = L.exportBlocks({ statNo: '1', name: 'x', appointments: [{ no: '1' }] }, { ...S7, exportOptions: { appointments: false } });
+assert.ok(!eb.some((b) => b.id === 'appointments'));
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

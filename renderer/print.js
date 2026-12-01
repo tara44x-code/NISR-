@@ -21,7 +21,7 @@
   .sec th.s { background: #1F3864; color: #fff; font-size: 13.5px; padding: 5px; }
   .lab, thead th:not(.s) { background: #D9E1F2; font-weight: 800; }
   .photo { width: 32mm; padding: 2px; }
-  .photo img { width: 30mm; height: 38mm; object-fit: contain; display: block; margin: auto; }
+  .photo img { width: 30mm; height: 38mm; object-fit: fill; display: block; margin: auto; }
   .photo .ph { width: 30mm; height: 38mm; display: grid; place-items: center; color: #aaa; margin: auto; border: 1px dashed #bbb; }
   .foot { margin-top: 8mm; display: flex; justify-content: space-between; font-size: 10px; color: #777; border-top: 1px solid #ccc; padding-top: 3px; }
   .sig { display: flex; justify-content: space-between; margin-top: 18px; font-size: 13px; font-weight: 700; padding: 0 10mm; }
@@ -45,60 +45,18 @@
   const pad = (rows, n) => (rows.length ? rows : [Array(n).fill(' ')]);
 
   function memberPage(m, settings, logo) {
-    const info = L.nextPromotion(m, settings);
-    const a = m.address || {};
     const photo = m.photoData ? `<img src="${m.photoData}">` : '<div class="ph">الصورة</div>';
-    const sv = L.serviceInfo(m);
-    const prow = [
-      ['الرقم الإحصائي', m.statNo], ['الاسم الرباعي واللقب', m.name], ['الصنف / المنصب', [L.CATEGORIES[L.categoryOf(m, settings)], m.position].filter(Boolean).join(' — ')], ['الرتبة / الدرجة الحالية', info.current],
-      ['العلاوات بالرتبة الحالية', (() => { const a = L.allowanceInfo(m, settings); return a ? `${a.count}${a.nextLabel ? ` — القادمة ${a.nextLabel} في ${L.fmtDate(a.due)}` : ''}` : '—'; })()],
-      ['رقم الهوية العسكرية', m.idNo], ['المديرية / القسم', m.unit], ['الحالة', m.status || L.ACTIVE],
-      ['الترقية القادمة', info.next ? `${info.next} — ${L.fmtDate(info.due) || '—'}` : 'آخر رتبة'],
-      ['المواليد / الإحالة للتقاعد', (() => { const r = L.retirementInfo(m, settings); return r ? `${L.fmtDate(m.birthDate)} — الإحالة ${L.fmtDate(r.date)}${r.ext.y || r.ext.m ? ` (تمديد ${L.fmtYMD(r.ext)})` : ''}` : ''; })()],
-      ['الخدمة الفعلية', sv.actual ? `${L.fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${L.fmtYMD(sv.qadam)})` : ''}` : ''],
-    ];
+    const blocks = L.exportBlocks(m, settings);
+    const pRows = blocks[0].rows;
     let h = `<div class="page">${header(settings, logo, 'استمارة معلومات المنتسب')}
       <table class="sec"><colgroup><col style="width:26%"><col><col style="width:34mm"></colgroup>
       <thead><tr><th class="s" colspan="3">المعلومات الشخصية</th></tr></thead><tbody>
-      ${prow.map(([k, v], i) => `<tr><td class="lab">${e(k)}</td><td>${e(v)}</td>${i === 0 ? `<td class="photo" rowspan="${prow.length}">${photo}</td>` : ''}</tr>`).join('')}
+      ${pRows.map(([k, v], i) => `<tr><td class="lab">${e(k)}</td><td>${e(v)}</td>${i === 0 ? `<td class="photo" rowspan="${pRows.length}">${photo}</td>` : ''}</tr>`).join('')}
       </tbody></table>`;
-    h += sec('أوامر التعيين', 4, ['ت', 'رقم الأمر', 'تاريخ الأمر', 'جهة الإصدار'],
-      pad((m.appointments || []).map((x, i) => [i + 1, x.no, L.fmtDate(x.date), x.issuer]), 4), [7, 25, 23, 45]);
-    h += sec('الترقيات', 5, ['ت', 'الرتبة / الدرجة', 'جهة الإصدار', 'رقم الأمر', 'التاريخ'],
-      pad(L.sortedPromotions(m).map((x, i) => [i + 1, x.rank, x.issuer, x.no, L.fmtDate(x.date)]), 5), [7, 25, 28, 20, 20]);
-    if ((m.allowances || []).length) h += sec('العلاوات', 5, ['ت', 'العلاوة', 'الجهة', 'الرقم', 'التاريخ'],
-      L.sortedAllowances(m).map((x, i) => [i + 1, 'العلاوة ' + L.ORDINALS[(+x.num || 1) - 1], x.issuer, x.orderNo, L.fmtDate(x.date)]), [7, 25, 28, 20, 20]);
-    h += `<table class="sec"><thead><tr><th class="s" colspan="4">عنوان السكن</th></tr></thead><tbody>
-      <tr>${['المحافظة', 'القضاء', 'الحي', 'محلة'].map((x) => `<td class="lab">${x}</td>`).join('')}</tr>
-      <tr>${[a.gov, a.district, a.hay, a.mahalla].map((x) => `<td>${e(x) || '&nbsp;'}</td>`).join('')}</tr>
-      <tr>${['زقاق', 'دار / شقة', 'الرقم', 'العمارة'].map((x) => `<td class="lab">${x}</td>`).join('')}</tr>
-      <tr>${[a.zuqaq, a.type, a.houseNo, a.building].map((x) => `<td>${e(x) || '&nbsp;'}</td>`).join('')}</tr></tbody></table>`;
-    h += sec('المديريات التي خدم بها', 5, ['ت', 'اسم المديرية', 'رقم الكتاب', 'التاريخ', 'تاريخ الانفكاك'],
-      pad((m.directorates || []).map((x, i) => [i + 1, x.name, x.bookNo, L.fmtDate(x.date), L.fmtDate(x.releaseDate)]), 5), [7, 37, 18, 19, 19]);
-    if ((m.penalties || []).length) {
-      h += sec('العقوبات المؤخرة للترقية', 4, ['ت', 'العقوبة', 'التأخير (شهر)', 'التاريخ'],
-        m.penalties.map((x, i) => [i + 1, x.desc, x.months, L.fmtDate(x.date)]), [7, 53, 20, 20]);
+    for (const b of blocks.slice(1)) {
+      if (b.type === 'kv') { const r = b.rows.filter(([, v]) => v); if (r.length) h += sec(b.title, 2, null, r, [32, 68]); }
+      else h += sec(b.title, b.headers.length, b.headers, b.rows.length ? b.rows : [Array(b.headers.length).fill('\u00a0')]);
     }
-    if ((m.transfers || []).length) {
-      h += sec('سجل النقل', 6, ['ت', 'من', 'إلى', 'رقم الأمر', 'التاريخ', 'ملاحظة'], m.transfers.map((x, i) => [i + 1, x.from, x.to, x.orderNo, L.fmtDate(x.date), x.note]), [6, 24, 24, 12, 14, 20]);
-    }
-    if (L.minorDays(m)) {
-      const mi = m.minor || {};
-      h += sec('المدة الأصغرية', 4, ['المدة', 'جهة إصدار الكتاب', 'رقم الكتاب', 'التاريخ'], [[`${L.minorDays(m)} يوم`, mi.issuer, mi.bookNo, L.fmtDate(mi.date)]], [20, 40, 20, 20]);
-    }
-    if ((m.extensions || []).length) {
-      h += sec('تمديد الخدمة', 6, ['ت', 'المدة', 'الجهة', 'رقم الأمر', 'التاريخ', 'السبب'],
-        m.extensions.map((x, i) => [i + 1, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: 0 }), x.issuer, x.orderNo, L.fmtDate(x.date), x.reason]), [6, 14, 26, 14, 14, 26]);
-    }
-    if ((m.qadam || []).length) {
-      h += sec('القدم الممنوح', 5, ['ت', 'السبب', 'المدة', 'رقم الأمر', 'التاريخ'],
-        m.qadam.map((x, i) => [i + 1, x.reason, L.fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: +x.days || 0 }), x.orderNo, L.fmtDate(x.date)])
-          .concat([['', 'يطلب قدم (المتبقي بعد الترقية القادمة)', info.qLeft ? L.fmtYMD(L.monthsYMD(info.qLeft)) : 'لا يوجد', '', '']]), [7, 38, 21, 16, 18]);
-    }
-    const xi = L.extraInfo(m, settings).filter(([, v]) => v);
-    if (xi.length) h += sec('معلومات إضافية', 2, null, xi, [32, 68]);
-    for (const x of L.extraSections(m)) h += sec(x.title, x.headers.length, x.headers, x.rows);
-    if (m.notes) h += sec('ملاحظات', 1, null, [[m.notes]]);
     h += `<div class="sig"><span>المنظم</span><span>المدقق</span><span>مدير القسم</span></div>
       <div class="foot"><span>منظومة نِسر — تطوير مهند سات لنك</span><span>${e(m.statNo || '')}</span></div></div>`;
     return h;

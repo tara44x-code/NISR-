@@ -337,7 +337,7 @@
     const next = idx < 0 ? null : nextRankOf(settings, cur);
     const led = qadamLedger(m, settings);
     const pool = led.carry + led.pending.reduce((t, q) => t + qRowMonths(q), 0);
-    const base = { current: cur, next: null, from, due: null, delay: 0, qadam: null, qPool: pool, qUsed: 0, qLeft: pool };
+    const base = { current: cur, next: null, from, due: null, delay: 0, qadam: null, qPool: pool, qUsed: 0, qLeft: pool, hold: !!m.promoHold };
     if (!next) return base;
     if (!from) return { ...base, next: next.name };
     const delay = penaltyMonths(m, from);
@@ -417,8 +417,11 @@
     const years = +(settings.allowanceYears || {})[cat] || 1;
     const base = inRank.length ? inRank[inRank.length - 1].date : from;
     const nextNum = count < MAX_ALLOWANCES ? count + 1 : null;
-    const due = nextNum && base ? shiftByGaps(addPeriod(base, years, 0), m, base, null) : null;
-    return { cat, count, list: inRank, nextNum, nextLabel: nextNum ? `العلاوة ${ORDINALS[nextNum - 1]}` : null, due, years };
+    const raw = nextNum && base ? shiftByGaps(addPeriod(base, years, 0), m, base, null) : null;
+    // العلاوات مثل الترقيات: بوجبة 9 كانون أو 14 تموز
+    const due = raw ? cycleIdxDate(settings, cycleIdxOnOrAfter(settings, raw)) : null;
+    const last = inRank.length ? inRank[inRank.length - 1] : null;
+    return { cat, count, list: inRank, last, nextNum, nextLabel: nextNum ? `العلاوة ${ORDINALS[nextNum - 1]}` : null, due, years };
   }
   function eligibleAllowances(members, settings, upto, cat) {
     return members.filter((m) => isActive(m, settings)).map((m) => ({ m, a: allowanceInfo(m, settings) }))
@@ -453,14 +456,76 @@
     { key: 'credits', title: 'احتساب الخدمة', headers: ['المدة', 'تُضاف إلى', 'جهة الأمر', 'رقم الكتاب', 'التاريخ'], row: (x) => [ymdTxt(x), x.applyTo === 'retire' ? 'التقاعد فقط' : 'الترقية والتقاعد', x.issuer, x.bookNo, fmtDate(x.date)] },
     { key: 'interruptions', title: 'الانقطاع عن الخدمة', headers: ['السبب', 'من', 'العودة', 'أمر الانقطاع', 'المدة السابقة', 'بموجب'], row: (x) => [x.reason, fmtDate(x.from), fmtDate(x.to) || 'مفتوح', [x.issuer, x.orderNo, fmtDate(x.orderDate)].filter(Boolean).join(' / '), x.prevCounted === 'no' ? 'لا تُحتسب' : 'تُحتسب', [x.countedBy === 'admin' ? 'أمر إداري' : x.to ? 'أمر العودة' : '', x.countIssuer, x.countNo, fmtDate(x.countDate)].filter(Boolean).join(' / ')] },
     { key: 'absences', title: 'الغياب', headers: ['من', 'العودة', 'الأيام', 'ملاحظات'], row: (x) => [fmtDate(x.from), fmtDate(x.returnDate) || 'لم يعد', daysBetween(x.from, x.returnDate), x.notes] },
-    { key: 'thanks', title: 'كتب الشكر والتقدير', headers: ['الجهة', 'الرقم', 'التاريخ', 'السبب', 'القدم'], row: (x) => [x.issuer, x.no, fmtDate(x.date), x.reason, (+x.years || +x.months || +x.days) ? ymdTxt(x) : '—'] },
+    { key: 'thanks', title: 'كتب الشكر والتقدير', headers: ['الجهة', 'الرقم', 'التاريخ', 'السبب', 'القدم'], row: (x) => [x.issuer, x.no, fmtDate(x.date), x.reason, (+x.years || +x.months) ? fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: 0 }) : '—'] },
     { key: 'education', title: 'التحصيل الدراسي', headers: ['الشهادة', 'الاختصاص', 'سنة التخرج', 'الجهة المانحة'], row: (x) => [x.degree, x.major, x.year, x.institution] },
     { key: 'courses', title: 'الدورات', headers: ['الدورة', 'المكان', 'من', 'إلى', 'التقدير'], row: (x) => [x.name, x.place, fmtDate(x.from), fmtDate(x.to), x.grade] },
     { key: 'leaves', title: 'الإجازات', headers: ['النوع', 'من', 'إلى', 'الأيام', 'ملاحظات'], row: (x) => [x.type, fmtDate(x.from), fmtDate(x.to), x.from && x.to ? daysBetween(x.from, x.to) + 1 : '', x.notes] },
     { key: 'weapons', title: 'العهدة والسلاح', headers: ['النوع', 'الرقم', 'تاريخ الاستلام', 'تاريخ التسليم'], row: (x) => [x.type, x.number, fmtDate(x.received), fmtDate(x.returned) || 'بذمته'] },
-    { key: 'injuries', title: 'الإصابات', headers: ['التاريخ', 'نوع الإصابة', 'نسبة العجز', 'المجلس الطبي'], row: (x) => [fmtDate(x.date), x.type, x.disability ? x.disability + '%' : '', [x.councilNo, fmtDate(x.councilDate)].filter(Boolean).join(' / ')] },
-    { key: 'attachments', title: 'المرفقات', headers: ['العنوان', 'الملف', 'تاريخ الإضافة'], row: (x) => [x.title, x.name, fmtDate((x.addedAt || '').slice(0, 10))] },
+    { key: 'injuries', title: 'الإصابات ونسبة العجز', headers: ['التاريخ', 'نوع الإصابة', 'نسبة العجز', 'المجلس الطبي', 'المصادقة'], row: (x) => [fmtDate(x.date), x.type, x.disability ? x.disability + '%' : '', [x.councilNo, fmtDate(x.councilDate)].filter(Boolean).join(' / '), [x.approvalNo, fmtDate(x.approvalDate)].filter(Boolean).join(' / ')] },
   ];
+  /* ===== ترتيب التصدير (طباعة / PDF / وورد / إكسل) بنفس تسلسل الاستمارة ===== */
+  const EXPORT_OPTIONS = [
+    ['next', 'الترقية والعلاوة القادمة'], ['appointments', 'أوامر التعيين / العقد'], ['address', 'عنوان السكن'], ['family', 'العائلة'],
+    ['docs', 'الوثائق الرسمية'], ['contact', 'الاتصال والطوارئ'], ['status', 'تفاصيل الحالة'], ['promotions', 'الترقيات'], ['allowances', 'العلاوات'],
+    ['directorates', 'المديريات التي خدم بها'], ['penalties', 'العقوبات'], ['qadam', 'القدم'], ['minor', 'المدة الأصغرية'], ['credits', 'احتساب الخدمة'],
+    ['extensions', 'تمديد الخدمة'], ['transfers', 'سجل النقل'], ['interruptions', 'الانقطاع عن الخدمة'], ['absences', 'الغياب'], ['thanks', 'كتب الشكر'],
+    ['education', 'التحصيل الدراسي'], ['courses', 'الدورات'], ['leaves', 'الإجازات'], ['weapons', 'العهدة والسلاح'], ['injuries', 'الإصابات'], ['notes', 'الملاحظات'],
+  ];
+  const tbl = (id, title, headers, list, row) => ({ id, type: 'table', title, headers: ['ت', ...headers], rows: (list || []).map((x, i) => [i + 1, ...row(x)]) });
+  const secDef = (key) => EXTRA_SECTIONS.find((d) => d.key === key);
+  const fromSec = (m, key, id) => { const d = secDef(key); return tbl(id || key, d.title, d.headers, m[key], d.row); };
+  /* full=true: كل الأقسام حتى الفارغة (لأعمدة الإكسل الثابتة) */
+  function exportBlocks(m, settings, full) {
+    const opt = settings.exportOptions || {};
+    const on = (id) => opt[id] !== false;
+    const cat = categoryOf(m, settings);
+    const info = nextPromotion(m, settings);
+    const al = allowanceInfo(m, settings);
+    const sv = serviceInfo(m);
+    const ri = retirementInfo(m, settings);
+    const pRows = [
+      ['الرقم الإحصائي', m.statNo], ['الرتبة / الدرجة', info.current], ['الاسم الرباعي واللقب', m.name], ['المنصب', m.position], ['الصنف', CATEGORIES[cat]],
+      ['رقم الهوية العسكرية', m.idNo], ['تاريخ إصدار الهوية / نفاذها', [fmtDate(m.idDate), fmtDate(m.idExpiry)].filter(Boolean).join(' — ')], ['جهة إصدار الهوية', m.idIssuer],
+      ['المديرية / الشعبة', [m.unit, m.branch].filter(Boolean).join(' — ')], ['رمز الإضبارة', m.fileCode], ['الحالة', m.status || ACTIVE],
+      ['المواليد / الإحالة للتقاعد', ri ? `${fmtDate(m.birthDate)} — الإحالة ${fmtDate(ri.date)}${ri.ext.y || ri.ext.m ? ` (تمديد ${fmtYMD(ri.ext)})` : ''}` : fmtDate(m.birthDate)],
+      ['الخدمة الفعلية', sv.actual ? `${fmtYMD(sv.actual)}${(sv.qadam.y || sv.qadam.m || sv.qadam.d) ? ` (منها قدم ${fmtYMD(sv.qadam)})` : ''}` : ''],
+      ['آخر علاوة', al && al.last ? `العلاوة ${ORDINALS[(+al.last.num || al.count) - 1] || ''} في ${fmtDate(al.last.date)} (${al.count} بالرتبة الحالية)` : ''],
+    ];
+    if (full || on('next')) {
+      pRows.push(['الترقية القادمة', info.hold ? `موقوفة — علاوات فقط${m.promoHoldReason ? ' (' + m.promoHoldReason + ')' : ''}` : info.next ? `${info.next} — ${fmtDate(info.due) || '—'}` : cat === 'contract' ? '' : 'آخر رتبة — علاوات فقط']);
+      pRows.push(['العلاوة القادمة', al && al.nextLabel ? `${al.nextLabel} — ${fmtDate(al.due)}` : '']);
+    }
+    const B = [{ id: 'personal', type: 'personal', title: 'المعلومات الشخصية', rows: pRows }];
+    const add = (id, b) => { if (full || (on(id) && b && (b.type !== 'table' || b.rows.length))) B.push(b); };
+    add('appointments', tbl('appointments', cat === 'contract' ? 'أوامر العقد' : 'أوامر التعيين', ['رقم الأمر', 'تاريخ الأمر', 'جهة الإصدار'], m.appointments, (x) => [x.no, fmtDate(x.date), x.issuer]));
+    const a = m.address || {};
+    if (full || (on('address') && Object.values(a).some(Boolean))) B.push({ id: 'address', type: 'kv', title: 'عنوان السكن', rows: [['المحافظة', a.gov], ['القضاء', a.district], ['الحي', a.hay], ['المحلة', a.mahalla], ['الزقاق', a.zuqaq], ['دار / شقة', [a.type, a.houseNo].filter(Boolean).join(' رقم ')], ['العمارة', a.building]] });
+    if (full || (on('family') && (m.motherName || (m.spouses || []).length || (m.children || []).length))) {
+      B.push({ id: 'family', type: 'kv', title: 'العائلة', rows: [['اسم الأم الثلاثي', m.motherName]] });
+      if (full || (m.spouses || []).length) B.push(fromSec(m, 'spouses', 'family'));
+      if (full || (m.children || []).length) B.push(fromSec(m, 'children', 'family'));
+    }
+    const ci = m.civilId || {}, rc = m.resCard || {};
+    if (full || (on('docs') && (ci.no || rc.no))) B.push({ id: 'docs', type: 'table', title: 'الوثائق الرسمية', headers: ['الوثيقة', 'الرقم', 'التاريخ', 'جهة الإصدار'], rows: [['هوية الأحوال المدنية', ci.no, fmtDate(ci.date), ci.issuer], ['بطاقة السكن', rc.no, fmtDate(rc.date), rc.issuer]] });
+    const c = m.contact || {};
+    if (full || (on('contact') && Object.values(c).some(Boolean))) B.push({ id: 'contact', type: 'kv', title: 'الاتصال والطوارئ', rows: [['الهاتف', [c.phone, c.phone2].filter(Boolean).join(' — ')], ['فصيلة الدم', c.blood], ['الطوارئ', [c.emName, c.emRel, c.emPhone].filter(Boolean).join(' / ')]] });
+    const xi = extraInfo(m, settings);
+    const pick = (labels) => xi.filter(([k]) => labels.includes(k));
+    if (full || (on('status') && (m.status && m.status !== ACTIVE || absenceInfo(m, settings).open))) B.push({ id: 'status', type: 'kv', title: 'تفاصيل الحالة', rows: pick(['تفاصيل الحالة', 'تاريخ الاستشهاد / الوفاة', 'المجلس التحقيقي', 'أمر المصادقة', 'الغياب الحالي', 'أيام الغياب والانقطاع (غير محسوبة)']) });
+    add('promotions', tbl('promotions', cat === 'civil' ? 'الترفيعات' : 'الترقيات', ['الرتبة / الدرجة', 'جهة الإصدار', 'رقم الكتاب', 'تاريخ الكتاب', 'تاريخ الترقية'], sortedPromotions(m), (x) => [x.rank, x.issuer, x.no, fmtDate(x.bookDate), fmtDate(x.date)]));
+    add('allowances', tbl('allowances', 'العلاوات', ['العلاوة', 'الجهة', 'الرقم', 'التاريخ'], sortedAllowances(m), (x) => ['العلاوة ' + (ORDINALS[(+x.num || 1) - 1] || ''), x.issuer, x.orderNo, fmtDate(x.date)]));
+    add('directorates', tbl('directorates', 'المديريات التي خدم بها', ['اسم المديرية', 'رقم الكتاب', 'التاريخ', 'تاريخ الانفكاك'], m.directorates, (x) => [x.name, x.bookNo, fmtDate(x.date), fmtDate(x.releaseDate)]));
+    add('penalties', tbl('penalties', 'العقوبات المؤخرة للترقية', ['العقوبة', 'التأخير (شهر)', 'التاريخ'], m.penalties, (x) => [x.desc, x.months, fmtDate(x.date)]));
+    add('qadam', tbl('qadam', 'القدم الممنوح', ['السبب', 'المدة', 'رقم الأمر', 'التاريخ'], m.qadam, (x) => [x.reason, fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: 0 }), x.orderNo, fmtDate(x.date)]));
+    if (full || (on('minor') && minorDays(m))) { const mi = m.minor || {}; B.push({ id: 'minor', type: 'kv', title: 'المدة الأصغرية', rows: [['المدة', minorDays(m) ? `${minorDays(m)} يوم` : ''], ['الكتاب', [mi.issuer, mi.bookNo, fmtDate(mi.date)].filter(Boolean).join(' / ')]] }); }
+    for (const k of ['credits', 'extensions', 'transfers', 'interruptions', 'absences', 'thanks', 'education', 'courses', 'leaves', 'weapons', 'injuries']) {
+      if (k === 'extensions') add(k, tbl(k, 'تمديد الخدمة', ['المدة', 'الجهة', 'رقم الأمر', 'التاريخ', 'السبب'], m.extensions, (x) => [fmtYMD({ y: +x.years || 0, m: +x.months || 0, d: 0 }), x.issuer, x.orderNo, fmtDate(x.date), x.reason]));
+      else if (k === 'transfers') add(k, tbl(k, 'سجل النقل', ['من', 'إلى', 'رقم الأمر', 'التاريخ', 'ملاحظة'], m.transfers, (x) => [x.from, x.to, x.orderNo, fmtDate(x.date), x.note]));
+      else add(k, fromSec(m, k));
+    }
+    if (full || (on('notes') && m.notes)) B.push({ id: 'notes', type: 'kv', title: 'ملاحظات', rows: [['ملاحظات', m.notes]] });
+    return B;
+  }
   function extraSections(m) {
     return EXTRA_SECTIONS.filter((d) => (m[d.key] || []).length).map((d) => ({ title: d.title, headers: ['ت', ...d.headers], rows: m[d.key].map((x, i) => [i + 1, ...d.row(x)]) }));
   }
@@ -479,7 +544,7 @@
     return members
       .filter((m) => isActive(m, settings))
       .map((m) => ({ m, info: nextPromotion(m, settings) }))
-      .filter(({ info }) => info.next && info.due && info.due <= date)
+      .filter(({ info }) => info.next && info.due && info.due <= date && !info.hold)
       .filter(({ info }) => {
         const ni = rankIndex(settings, info.next);
         const g = groupOf(settings.ranks[ni]);
@@ -503,7 +568,7 @@
 
   const api = {
     toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, FIELD_CHECKS, completeness, normName, groupOf, GROUPS, OFFICER_RANKS, CIVIL_RANKS, CATEGORIES, CONTRACT_RANK, ORDINALS, MAX_ALLOWANCES, categoryOf, ranksOfCategory, allowanceInfo, eligibleAllowances, sortedAllowances,
-    DEFAULT_SETTINGS, STATUSES, ACTIVE, DEFAULT_STATUSES, statusList, statusCfg, resetDate, gapDaysBetween, absenceInfo, openInterruption, allQadamRows, extraInfo, extraSections, EXTRA_SECTIONS, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
+    DEFAULT_SETTINGS, STATUSES, ACTIVE, DEFAULT_STATUSES, statusList, statusCfg, resetDate, gapDaysBetween, absenceInfo, openInterruption, allQadamRows, extraInfo, extraSections, EXTRA_SECTIONS, exportBlocks, EXPORT_OPTIONS, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

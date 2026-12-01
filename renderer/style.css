@@ -172,7 +172,7 @@ table.t td { padding: 9px 10px; text-align: center; border-bottom: 1px solid rgb
 table.t tbody tr { transition: .15s; }
 table.t tbody tr:hover { background: rgba(0, 240, 255, .06); }
 table.t tbody tr.sel { background: rgba(43, 255, 154, .08); }
-.thumb { width: 38px; height: 46px; border-radius: 8px; object-fit: contain; border: 1px solid rgba(243, 201, 105, .5); background: #0b1324; display: inline-block; vertical-align: middle; }
+.thumb { width: 38px; height: 46px; border-radius: 8px; object-fit: fill; border: 1px solid rgba(243, 201, 105, .5); background: #0b1324; display: inline-block; vertical-align: middle; }
 .chip { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12.5px; font-weight: 800; border: 1px solid rgba(0, 240, 255, .4); color: var(--cyan); background: rgba(0, 240, 255, .08); white-space: nowrap; }
 .chip.gold { color: var(--gold); border-color: rgba(243, 201, 105, .5); background: rgba(243, 201, 105, .08); }
 .chip.green { color: var(--green); border-color: rgba(43, 255, 154, .5); background: rgba(43, 255, 154, .08); }
@@ -185,7 +185,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .personal { display: grid; grid-template-columns: 1fr 190px; gap: 20px; }
 .photo-box { width: 190px; height: 236px; border-radius: 16px; border: 2px dashed rgba(243, 201, 105, .55); display: grid; place-items: center; cursor: pointer; overflow: hidden; position: relative; background: rgba(243, 201, 105, .04); transition: .2s; }
 .photo-box:hover { box-shadow: var(--glow-gold); border-style: solid; }
-.photo-box img { width: 100%; height: 100%; object-fit: contain; background: rgba(255, 255, 255, .04); }
+.photo-box img { width: 100%; height: 100%; object-fit: fill; }
 .photo-box .ph { color: var(--gold); text-align: center; font-weight: 800; font-size: 14px; }
 .photo-box .ph .big { font-size: 46px; display: block; }
 .photo-tools { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
@@ -256,3 +256,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 
 .rank-box { font-size: 18px; justify-content: center; color: var(--gold); border: 1px solid rgba(243, 201, 105, .6); background: linear-gradient(180deg, rgba(243, 201, 105, .14), rgba(243, 201, 105, .04)); box-shadow: var(--glow-gold); }
 .card { scroll-margin-top: 90px; }
+
+.hdr3 { grid-template-columns: 1fr 1fr 2fr; }
+.hdr3 .rank-box { font-size: 16px; min-height: 44px; }
+.ro.pinkx { color: var(--pink); border-color: rgba(255, 43, 214, .45); background: rgba(255, 43, 214, .06); }
