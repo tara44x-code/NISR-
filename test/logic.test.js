@@ -145,4 +145,9 @@ assert.strictEqual(L.eligibleList([hd], S7, 2027, 'jan', 'all').length, 0);
 assert.strictEqual(L.eligibleAllowances([hd], S7, '2027-01-09', 'all').length, 1);
 const eb = L.exportBlocks({ statNo: '1', name: 'x', appointments: [{ no: '1' }] }, { ...S7, exportOptions: { appointments: false } });
 assert.ok(!eb.some((b) => b.id === 'appointments'));
+// v1.9: الغياب ضمن الحالة
+const ga = { category: 'nco', status: 'غائب', statusInfo: { absFrom: L.addYMD(L.todayISO(), 0, 0, -20) } };
+assert.ok(L.absenceInfo(ga, S7).escaped); assert.ok(!L.isActive(ga, S7));
+assert.ok(L.isActive({ ...ga, statusInfo: { absFrom: L.addYMD(L.todayISO(), 0, 0, -3) } }, S7));
+assert.ok(L.normalizeSettings({ statuses: [{ name: 'مستمر بالخدمة', inLists: true }] }).statuses.some((x) => x.name === 'غائب'));
 console.log('كل اختبارات منطق الترقيات ناجحة ✔');

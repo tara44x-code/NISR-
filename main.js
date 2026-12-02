@@ -21,8 +21,21 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => { win.maximize(); win.show(); });
+  win.once('ready-to-show', () => { win.maximize(); win.show(); fitZoom(); });
+  win.on('resize', fitZoom);
+  win.webContents.on('did-finish-load', fitZoom);
 }
+
+// الاحتواء التلقائي: تكبير/تصغير الواجهة حسب حجم الشاشة والنافذة
+let zoomPref = 'auto';
+function fitZoom() {
+  if (!win || win.isDestroyed()) return;
+  if (zoomPref === 'auto') {
+    const [w, h] = win.getContentSize();
+    win.webContents.setZoomFactor(Math.max(0.6, Math.min(1.35, Math.min(w / 1440, h / 860))));
+  } else win.webContents.setZoomFactor(+zoomPref || 1);
+}
+ipcMain.handle('ui:zoom', (_e, pref) => { zoomPref = String(pref || 'auto'); fitZoom(); return true; });
 
 const MIRROR_NAME = 'نسر-نسخة-تلقائية.nisr';
 app.whenReady().then(() => {

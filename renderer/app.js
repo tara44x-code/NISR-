@@ -96,6 +96,7 @@
     d.members.forEach((m) => { if (!m.unit) m.unit = d.settings.org2; });
     S.data = d;
     applyLogo(await api.logoData());
+    api.setZoom(d.settings.uiZoom || 'auto');
     $('#login').classList.add('hidden');
     $('#app').classList.remove('hidden');
     applyOrg();
@@ -304,7 +305,7 @@
   const ofld = (d, o, k, lab, cls = '', ph = '') => { const v = (d[o] || {})[k]; return `<label class="f">${lab}<input class="${cls}" data-o="${o}" data-ok="${k}" value="${e(cls === 'date' ? L.fmtDate(v) : v)}" ${cls === 'date' ? 'placeholder="يوم/شهر/سنة"' : ph ? `placeholder="${ph}"` : ''}></label>`; };
   const osel = (d, o, k, lab, opts) => { const v = (d[o] || {})[k] || ''; return `<label class="f">${lab}<select data-o="${o}" data-ok="${k}"><option value="">— اختر —</option>${opts.map((x) => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`; };
   const rowCard = (k, title, addLabel, note = '', id = '') => `<div class="card" id="${id || 'c-' + k}"><h3>${title} <span class="act"><button class="btn sm" data-add="${k}">＋ ${addLabel}</button></span></h3>${note ? `<div class="muted" style="font-size:13px;margin:-6px 0 10px">${note}</div>` : ''}<div class="rows" id="rows-${k}"></div></div>`;
-  const FORM_NAV = [['c-personal', 'الشخصية'], ['c-appoint', 'التعيين'], ['c-address', 'السكن'], ['c-family', 'العائلة'], ['c-docs', 'الوثائق'], ['c-contact', 'الاتصال'], ['c-status', 'الحالة'], ['rows-promotions', 'الترقيات'], ['rows-allowances', 'العلاوات'], ['c-qadam', 'القدم'], ['c-minor', 'الأصغرية والاحتساب'], ['c-interruptions', 'الانقطاع'], ['c-absences', 'الغياب'], ['c-thanks', 'الشكر'], ['c-education', 'الدراسة والدورات'], ['c-leaves', 'الإجازات'], ['c-weapons', 'العهدة'], ['c-injuries', 'الإصابات'], ['c-attach', 'مرفقات أخرى'], ['c-history', 'سجل التعديلات']];
+  const FORM_NAV = [['c-personal', 'الشخصية'], ['c-appoint', 'التعيين'], ['c-address', 'السكن'], ['c-family', 'العائلة'], ['c-docs', 'الوثائق'], ['c-contact', 'الاتصال'], ['c-status', 'الحالة'], ['rows-promotions', 'الترقيات'], ['rows-allowances', 'العلاوات'], ['c-qadam', 'القدم'], ['c-minor', 'الأصغرية والاحتساب'], ['c-interruptions', 'الانقطاع'], ['c-thanks', 'الشكر'], ['c-education', 'الدراسة والدورات'], ['c-leaves', 'الإجازات'], ['c-weapons', 'العهدة'], ['c-injuries', 'الإصابات'], ['c-attach', 'مرفقات أخرى'], ['c-history', 'سجل التعديلات']];
   function viewForm() {
     const d = S.draft;
     const isNew = !members().some((m) => m.id === d.id);
@@ -313,8 +314,8 @@
     const catRanks = L.ranksOfCategory(settings(), cat);
     const contract = cat === 'contract';
     $('#view').innerHTML = `
-      <div class="view-title"><h2>${isNew ? 'إضافة' : 'تعديل'} <span>استمارة ${e(L.CATEGORIES[cat])}</span></h2>
-        <div class="seg" id="catSeg">${Object.entries(L.CATEGORIES).map(([k, v]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+      <div class="cat-row"><div class="seg" id="catSeg">${Object.entries(L.CATEGORIES).map(([k, v]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+      <div class="view-title"><h2>${isNew ? 'إضافة' : 'تعديل'} <span>استمارة ${e(L.CATEGORIES[cat])}</span></h2></div>
       <div class="form-nav">${FORM_NAV.map(([id, l]) => `<button class="chip" data-jump="${id}">${l}</button>`).join('')}</div>
       <div class="card" id="c-personal"><h3>المعلومات الشخصية</h3>
         <div class="personal"><div>
@@ -400,8 +401,6 @@
       <div class="card"><h3>سجل النقل بين المديريات <span class="act"><button class="btn sm" data-add="transfers">＋ إضافة نقل</button></span></h3>
         <div class="muted" style="font-size:13px;margin:-6px 0 10px">يُسجَّل تلقائياً عند تغيير «المديرية / القسم» أو عند الدمج بتوحيد الموقف</div><div class="rows" id="rows-transfers"></div></div>
       ${rowCard('interruptions', 'الانقطاع عن الخدمة', 'إضافة انقطاع', 'المدة بين الانقطاع والعودة ما تنحسب أبداً. «المدة السابقة لا تُحتسب» = الخدمة والترقية والعلاوة تبدي من تاريخ العودة. بدون تاريخ عودة = خارج القوائم')}
-      <div class="card" id="c-absences"><h3>الغياب <span class="act"><button class="btn sm" data-add="absences">＋ إضافة غياب</button></span></h3>
-        <div class="muted" style="font-size:13px;margin:-6px 0 10px">أيام الغياب ما تنحسب من الخدمة وتأخر الترقية والعلاوة. إذا ما رجع وعبر ${settings().escapeDays[cat] || 15} يوم (من الإعدادات) يدخل مرحلة الهروب الرسمي</div><div id="absBanner2"></div><div class="rows" id="rows-absences"></div></div>
       ${rowCard('thanks', 'كتب الشكر والتقدير', 'إضافة كتاب', contract ? 'الشرطي عقد ما يُمنح قدم' : 'إذا الكتاب يمنح قدم، اكتب مدته (سنة/شهر) وينضاف تلقائياً للقدم والخدمة')}
       <div class="card" id="c-education"><h3>التحصيل الدراسي والدورات</h3>
         <div class="flex" style="justify-content:space-between"><b>التحصيل الدراسي</b><button class="btn sm" data-add="education">＋ إضافة شهادة</button></div><div class="rows mt" id="rows-education"></div>
@@ -422,9 +421,15 @@
         <button class="btn gold" id="fExcel">Excel</button>
         <button class="btn danger" id="cancelBtn" style="margin-right:auto">إلغاء</button>
       </div>`;
-    $$('#catSeg button').forEach((b) => (b.onclick = () => {
+    $$('#catSeg button').forEach((b) => (b.onclick = async () => {
       const c = b.dataset.cat;
       if (c === S.draft.category) return;
+      if (!members().some((m) => m.id === S.draft.id)) {
+        if (S.dirty && !(await confirmBox('استمارة جديدة', `تنتقل لاستمارة ${L.CATEGORIES[c]} جديدة؟ المعلومات والصورة المدخلة هنا ما تنحفظ.`, 'انتقال', 'danger'))) return;
+        S.draft = blankMember(); S.draft.category = c;
+        const rs0 = L.ranksOfCategory(settings(), c); if (c !== 'contract' && rs0[0]) S.draft.startRank = rs0[0].name;
+        S.dirty = false; return viewForm();
+      }
       S.draft.category = c; S.dirty = true;
       const rs = L.ranksOfCategory(settings(), c);
       if (c !== 'contract' && !rs.some((r) => r.name === S.draft.startRank)) S.draft.startRank = rs[0] && rs[0].name;
@@ -638,14 +643,22 @@
     const cfg = L.statusCfg(settings(), st);
     $('#stTitle').textContent = st;
     const body = $('#statusBody');
-    if (st === L.ACTIVE) { body.innerHTML = '<div class="muted">مستمر بالخدمة — ما يحتاج تفاصيل إضافية</div>'; return; }
+    if (st === L.ACTIVE) { const pa = (d.absences || []).filter((x) => x.from); body.innerHTML = `<div class="muted">مستمر بالخدمة — ما يحتاج تفاصيل إضافية</div>${pa.length ? `<div class="mt"><b style="font-size:14px">سجل الغياب:</b> ${pa.map((x) => `<span class="chip" style="margin:2px">${L.fmtDate(x.from)} ← ${L.fmtDate(x.returnDate) || 'لم يعد'}</span>`).join('')}</div>` : ''}`; return; }
     const mart = st === 'شهيد' || st === 'متوفى';
-    body.innerHTML = `<div class="grid g4">${cfg.toField ? ofld(d, 'statusInfo', 'to', st === 'منقول' ? 'الجهة المنقول إليها' : `الجهة (${st} إليها)`) : ''}
+    const absent = st === L.ABSENT || st === L.ESCAPED;
+    const prevAbs = (d.absences || []).filter((x) => x.from);
+    body.innerHTML = `${absent ? `<div class="grid g4">${ofld(d, 'statusInfo', 'absFrom', 'تاريخ الغياب', 'date')}${ofld(d, 'statusInfo', 'absReturn', 'تاريخ العودة', 'date')}
+        <label class="f">مدة مرحلة الغياب<div class="ro">${settings().escapeDays[d.category || 'nco'] || 15} يوم (من الإعدادات)</div></label><label class="f">أيام الغياب<div class="ro" id="absDays">—</div></label></div>
+        <div id="absBanner2"></div><div class="muted mt" style="font-size:13px">إذا عبر مدة مرحلة الغياب بدون عودة يتحول إلى «هارب من الخدمة». ومن تكتب تاريخ العودة وتحفظ، يرجع «مستمر بالخدمة» وينحفظ الغياب بسجله. أيام الغياب ما تنحسب من الخدمة.</div>
+        <div class="mt"><b style="font-size:14px">كتاب ${st === L.ESCAPED ? 'الهروب' : 'الغياب'}:</b></div>` : ''}
+      <div class="grid g4 ${absent ? 'mt' : ''}">${cfg.toField ? ofld(d, 'statusInfo', 'to', st === 'منقول' ? 'الجهة المنقول إليها' : `الجهة (${st} إليها)`) : ''}
         ${ofld(d, 'statusInfo', 'issuer', 'جهة إصدار الأمر')}${ofld(d, 'statusInfo', 'orderNo', 'رقم الأمر', 'num')}${ofld(d, 'statusInfo', 'date', 'تاريخ الأمر', 'date')}</div>
       ${mart ? `<div class="grid g4 mt">${st === 'شهيد' ? ofld(d, 'martyr', 'martyrDate', 'تاريخ الاستشهاد', 'date') : ofld(d, 'martyr', 'deathDate', 'تاريخ الوفاة', 'date')}
         ${ofld(d, 'martyr', 'councilNo', 'رقم المجلس التحقيقي', 'num')}${ofld(d, 'martyr', 'councilBook', 'رقم كتاب المجلس', 'num')}${ofld(d, 'martyr', 'councilDate', 'تاريخ المجلس', 'date')}</div>
-        <div class="grid g4 mt">${ofld(d, 'martyr', 'approvalNo', 'رقم أمر المصادقة', 'num')}${ofld(d, 'martyr', 'approvalDate', 'تاريخ أمر المصادقة', 'date')}${ofld(d, 'martyr', 'approvalIssuer', 'جهة المصادقة')}</div>` : ''}`;
+        <div class="grid g4 mt">${ofld(d, 'martyr', 'approvalNo', 'رقم أمر المصادقة', 'num')}${ofld(d, 'martyr', 'approvalDate', 'تاريخ أمر المصادقة', 'date')}${ofld(d, 'martyr', 'approvalIssuer', 'جهة المصادقة')}</div>` : ''}
+      ${absent && prevAbs.length ? `<div class="mt"><b style="font-size:14px">غيابات سابقة:</b> ${prevAbs.map((x) => `<span class="chip" style="margin:2px">${L.fmtDate(x.from)} ← ${L.fmtDate(x.returnDate) || 'لم يعد'}</span>`).join('')}</div>` : ''}`;
     bindInputs(body);
+    if (absent) updateNext();
   }
   async function renderAttachments() {
     const d = S.draft, box = $('#attList');
@@ -673,6 +686,7 @@
     const ab = L.absenceInfo(S.draft, settings());
     const abHtml = ab.open ? `<div class="alert-banner mt" style="${ab.escaped ? 'border-color:var(--red);box-shadow:0 0 14px rgba(255,59,107,.4)' : ''}"><span class="big">${ab.escaped ? '⛔' : '⚠'}</span><span>${ab.escaped ? `<b style="color:var(--red)">دخل مرحلة الهروب الرسمي</b> — غائب منذ ${ab.days} يوم (الحد ${ab.limit} يوم)` : `غائب منذ ${ab.days} يوم — باقي ${ab.limit - ab.days} يوم قبل مرحلة الهروب الرسمي`}</span></div>` : '';
     $('#absBanner').innerHTML = abHtml; if ($('#absBanner2')) $('#absBanner2').innerHTML = abHtml;
+    if ($('#absDays')) { const ca = L.currentAbsence(S.draft); $('#absDays').textContent = ca ? `${Math.max(0, Math.round((new Date(ca.returnDate || L.todayISO()) - new Date(ca.from)) / 86400000))} يوم` : '—'; }
     const info = L.nextPromotion(S.draft, settings());
     $('#curRank').textContent = info.current;
     const al = L.allowanceInfo(S.draft, settings());
@@ -726,6 +740,13 @@
     d.leaves = clean(d.leaves, ['type', 'from']); d.weapons = clean(d.weapons, ['type', 'number']); d.injuries = clean(d.injuries, ['date', 'type']);
     if (d.credits.some((x) => !x.date) || d.thanks.some((x) => (+x.years || +x.months || +x.days) && !x.date)) { toast('أدخل تاريخ كتاب احتساب الخدمة / كتاب الشكر اللي يمنح قدم', 'err'); return; }
     if (d.interruptions.some((x) => x.to && x.to < x.from) || d.absences.some((x) => x.returnDate && x.returnDate < x.from)) { toast('تاريخ العودة لازم بعد تاريخ الانقطاع / الغياب', 'err'); return; }
+    // الغياب: العودة ترجّع «مستمر» وتحفظ الغياب بالسجل، وتجاوز المدة يحوّل لـ«هارب من الخدمة»
+    const ca = L.currentAbsence(d);
+    if (ca && ca.returnDate) {
+      if (ca.returnDate < ca.from) { toast('تاريخ العودة لازم بعد تاريخ الغياب', 'err'); return; }
+      (d.absences = d.absences || []).push({ from: ca.from, returnDate: ca.returnDate, notes: d.status === L.ESCAPED ? 'هروب' : '' });
+      d.status = L.ACTIVE; d.statusInfo = {}; toast('عاد من الغياب — رجعت الحالة «مستمر بالخدمة» وانحفظ الغياب بسجله', 'ok');
+    }
     if (d.status === L.ACTIVE || !d.status) { d.statusInfo = {}; }
     if (!['شهيد', 'متوفى'].includes(d.status)) delete d.martyr;
     // الحالة التلقائية: الانقطاع المفتوح / العودة / الهروب الرسمي
@@ -733,7 +754,7 @@
     const lastInt = d.interruptions.slice().sort((x, y) => x.from.localeCompare(y.from)).pop();
     if (lastInt && !lastInt.to && REASON_STATUS[lastInt.reason] && L.statusCfg(settings(), d.status).inLists) { d.status = REASON_STATUS[lastInt.reason]; toast(`تغيّرت الحالة إلى «${d.status}» بسبب الانقطاع المفتوح`, 'err'); }
     if (lastInt && lastInt.to && Object.values(REASON_STATUS).includes(d.status)) { d.status = L.ACTIVE; toast('عاد للخدمة — تغيّرت الحالة إلى «مستمر بالخدمة»', 'ok'); }
-    if (L.absenceInfo(d, settings()).escaped && d.status === L.ACTIVE) { d.status = 'هارب من الخدمة'; toast('دخل مرحلة الهروب الرسمي — تغيّرت الحالة إلى «هارب من الخدمة»', 'err'); }
+    if (L.absenceInfo(d, settings()).escaped && (d.status === L.ACTIVE || d.status === L.ABSENT)) { d.status = L.ESCAPED; toast('دخل مرحلة الهروب الرسمي — تغيّرت الحالة إلى «هارب من الخدمة»', 'err'); }
     d.unit = String(d.unit || '').trim();
     const old = members().find((m) => m.id === d.id);
     if (old && old.unit && d.unit && old.unit !== d.unit && !d.transfers.some((t) => t.from === old.unit && t.to === d.unit)) {
@@ -1406,6 +1427,7 @@
           <label class="f">يوم وجبة تموز<input class="num" id="sJul" value="${st.cycles.julDay}"></label></div>
           <div class="grid g2"><label class="f">الفرز: «فما فوق» يبدأ من رتبة<select id="sSplit">${rankOptions(st.groupSplitRank, '', st.ranks.filter((r) => L.groupOf(r) === 'nco'))}</select></label>
           <label class="f">القفل التلقائي (دقائق، 0 = بدون)<input class="num" id="sLock" value="${st.autoLockMinutes}"></label></div>
+          <label class="f">حجم الواجهة<select id="sZoom">${[['auto', 'تلقائي حسب الشاشة'], ['0.8', '80%'], ['0.9', '90%'], ['1', '100%'], ['1.1', '110%'], ['1.25', '125%']].map(([v, l]) => `<option value="${v}" ${String(st.uiZoom || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <div class="grid g3"><label class="f">سن التقاعد — المراتب<input class="num" id="sRetN" value="${st.retireAgeNco}"></label>
           <label class="f">سن التقاعد — الضباط<input class="num" id="sRetO" value="${st.retireAgeOfficer}"></label>
           <label class="f">سن التقاعد — الموظفين المدنيين<input class="num" id="sRetC" value="${st.retireAgeCivil}"></label></div>
@@ -1524,10 +1546,11 @@
         retireAgeNco: +$('#sRetN').value || 60, retireAgeOfficer: +$('#sRetO').value || 60, retireAgeCivil: +$('#sRetC').value || 60, retireWarnMonths: +$('#sRetW').value || 0,
         allowanceYears: { nco: +$('#sAlN').value || 1, officer: +$('#sAlO').value || 1, civil: +$('#sAlC').value || 1 },
         requiredFields: $$('.reqf').filter((x) => x.checked).map((x) => x.value),
+        uiZoom: $('#sZoom').value,
         exportOptions: Object.fromEntries($$('.expo').map((x) => [x.value, x.checked])),
         branches, statuses, escapeDays: Object.fromEntries($$('.esc').map((x) => [x.dataset.c, +x.value || 15])),
       });
-      if (await persist()) { applyOrg(); resetLockTimer(); S.promo = null; toast('تم حفظ الإعدادات ✔', 'ok'); viewSettings(); }
+      if (await persist()) { api.setZoom(st.uiZoom || 'auto'); applyOrg(); resetLockTimer(); S.promo = null; toast('تم حفظ الإعدادات ✔', 'ok'); viewSettings(); }
     };
   }
 

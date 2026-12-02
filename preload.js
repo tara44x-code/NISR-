@@ -3,6 +3,7 @@ const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld('api', {
   login: call('auth:login'),
+  setZoom: call('ui:zoom'),
   lock: call('auth:lock'),
   changePassword: call('auth:change'),
   loadData: call('data:load'),

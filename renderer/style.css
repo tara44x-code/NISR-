@@ -260,3 +260,6 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 .hdr3 { grid-template-columns: 1fr 1fr 2fr; }
 .hdr3 .rank-box { font-size: 16px; min-height: 44px; }
 .ro.pinkx { color: var(--pink); border-color: rgba(255, 43, 214, .45); background: rgba(255, 43, 214, .06); }
+
+.cat-row { display: flex; justify-content: flex-start; margin-bottom: 12px; }
+@media (max-width: 1250px) { .g4 { grid-template-columns: repeat(2, 1fr); } .stats { grid-template-columns: repeat(3, 1fr); } .export-grid { grid-template-columns: repeat(2, 1fr); } }

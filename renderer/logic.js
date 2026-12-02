@@ -143,8 +143,11 @@
   /* إكمال إعدادات قديمة: فئة الرتب + رتب الضباط */
   /* الحالات قابلة للتعديل: toField = تتطلب «جهة إليها»، inLists = يظهر بالترقيات والعلاوات */
   const ACTIVE = 'مستمر بالخدمة';
+  const ABSENT = 'غائب';
+  const ESCAPED = 'هارب من الخدمة';
   const DEFAULT_STATUSES = [
     { name: ACTIVE, toField: false, inLists: true, fixed: true },
+    { name: 'غائب', toField: false, inLists: true },
     { name: 'تنسيب', toField: true, inLists: true }, { name: 'تكليف', toField: true, inLists: true },
     { name: 'منقول', toField: true, inLists: false }, { name: 'متقاعد', toField: false, inLists: false },
     { name: 'مفصول', toField: false, inLists: false }, { name: 'مطرود', toField: false, inLists: false },
@@ -157,6 +160,7 @@
     const out = { ...DEFAULT_SETTINGS, ...(st || {}) };
     out.statuses = (out.statuses && out.statuses.length ? out.statuses : DEFAULT_STATUSES).map((x) => ({ ...x }));
     if (!out.statuses.some((x) => x.name === ACTIVE)) out.statuses.unshift({ ...DEFAULT_STATUSES[0] });
+    if (!out.statuses.some((x) => x.name === ABSENT)) out.statuses.splice(1, 0, { name: ABSENT, toField: false, inLists: true });
     out.branches = out.branches || [];
     out.escapeDays = { ...DEFAULT_SETTINGS.escapeDays, ...(out.escapeDays || {}) };
     out.cycles = { ...DEFAULT_SETTINGS.cycles, ...(out.cycles || {}) };
@@ -194,9 +198,15 @@
   }
   /* فترات ما تنحسب: الانقطاع (من - لغاية العودة) والغياب (من - لغاية العودة)، والمفتوحة لغاية اليوم */
   const dayMs = (iso) => { const [y, mo, d] = iso.split('-').map(Number); return Date.UTC(y, mo - 1, d); };
+  /* الغياب الحالي محفوظ بتفاصيل الحالة (غائب / هارب من الخدمة) */
+  function currentAbsence(m) {
+    const si = m.statusInfo || {};
+    return (m.status === ABSENT || m.status === ESCAPED) && si.absFrom ? { from: si.absFrom, returnDate: si.absReturn || '' } : null;
+  }
   function gapRanges(m) {
     const t = todayISO();
-    return [...(m.interruptions || []), ...(m.absences || [])].filter((x) => x.from).map((x) => [x.from, x.to || x.returnDate || t]).filter(([a, b]) => b > a);
+    const cur = currentAbsence(m);
+    return [...(m.interruptions || []), ...(m.absences || []), ...(cur ? [cur] : [])].filter((x) => x.from).map((x) => [x.from, x.to || x.returnDate || t]).filter(([a, b]) => b > a);
   }
   function gapDaysBetween(m, a, b) {
     if (!a) return 0;
@@ -218,8 +228,9 @@
   /* الغياب: إذا ما رجع وعبر المدة المحددة بالإعدادات = دخل مرحلة الهروب الرسمي */
   function absenceInfo(m, settings) {
     const t = todayISO();
-    const open = (m.absences || []).filter((x) => x.from && !x.returnDate).sort((a, b) => b.from.localeCompare(a.from))[0];
-    const total = (m.absences || []).filter((x) => x.from).reduce((s, x) => s + Math.max(0, Math.round((dayMs(x.returnDate || t) - dayMs(x.from)) / 86400000)), 0);
+    const cur = currentAbsence(m);
+    const open = (cur && !cur.returnDate ? cur : null) || (m.absences || []).filter((x) => x.from && !x.returnDate).sort((a, b) => b.from.localeCompare(a.from))[0];
+    const total = [...(m.absences || []), ...(cur ? [cur] : [])].filter((x) => x.from).reduce((s, x) => s + Math.max(0, Math.round((dayMs(x.returnDate || t) - dayMs(x.from)) / 86400000)), 0);
     if (!open) return { open: null, total, escaped: false };
     const days = Math.max(0, Math.round((dayMs(t) - dayMs(open.from)) / 86400000));
     const limit = +((settings.escapeDays || {})[categoryOf(m, settings)]) || 15;
@@ -568,7 +579,7 @@
 
   const api = {
     toWesternDigits, onlyDigits, hasDigits, parseDate, fmtDate, addPeriod, addYMD, diffYMD, fmtYMD, todayISO, qadamTotal, serviceInfo, nextRankOf, promotableRanks, normalizeSettings, qadamLedger, monthsYMD, retirementInfo, startDate, minorDays, MINOR_MAX, FIELD_CHECKS, completeness, normName, groupOf, GROUPS, OFFICER_RANKS, CIVIL_RANKS, CATEGORIES, CONTRACT_RANK, ORDINALS, MAX_ALLOWANCES, categoryOf, ranksOfCategory, allowanceInfo, eligibleAllowances, sortedAllowances,
-    DEFAULT_SETTINGS, STATUSES, ACTIVE, DEFAULT_STATUSES, statusList, statusCfg, resetDate, gapDaysBetween, absenceInfo, openInterruption, allQadamRows, extraInfo, extraSections, EXTRA_SECTIONS, exportBlocks, EXPORT_OPTIONS, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
+    DEFAULT_SETTINGS, STATUSES, ACTIVE, ABSENT, ESCAPED, currentAbsence, DEFAULT_STATUSES, statusList, statusCfg, resetDate, gapDaysBetween, absenceInfo, openInterruption, allQadamRows, extraInfo, extraSections, EXTRA_SECTIONS, exportBlocks, EXPORT_OPTIONS, GOVERNORATES, rankIndex, sortedPromotions, currentRank, lastRankDate,
     penaltyMonths, nextPromotion, cycleDate, eligibleList, upcomingCycle, isActive, firstAppointDate,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
