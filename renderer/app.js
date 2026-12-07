@@ -305,7 +305,7 @@
   const ofld = (d, o, k, lab, cls = '', ph = '') => { const v = (d[o] || {})[k]; return `<label class="f">${lab}<input class="${cls}" data-o="${o}" data-ok="${k}" value="${e(cls === 'date' ? L.fmtDate(v) : v)}" ${cls === 'date' ? 'placeholder="يوم/شهر/سنة"' : ph ? `placeholder="${ph}"` : ''}></label>`; };
   const osel = (d, o, k, lab, opts) => { const v = (d[o] || {})[k] || ''; return `<label class="f">${lab}<select data-o="${o}" data-ok="${k}"><option value="">— اختر —</option>${opts.map((x) => `<option ${x === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`; };
   const rowCard = (k, title, addLabel, note = '', id = '') => `<div class="card" id="${id || 'c-' + k}"><h3>${title} <span class="act"><button class="btn sm" data-add="${k}">＋ ${addLabel}</button></span></h3>${note ? `<div class="muted" style="font-size:13px;margin:-6px 0 10px">${note}</div>` : ''}<div class="rows" id="rows-${k}"></div></div>`;
-  const FORM_NAV = [['c-personal', 'الشخصية'], ['c-appoint', 'التعيين'], ['c-address', 'السكن'], ['c-family', 'العائلة'], ['c-docs', 'الوثائق'], ['c-contact', 'الاتصال'], ['c-status', 'الحالة'], ['rows-promotions', 'الترقيات'], ['rows-allowances', 'العلاوات'], ['c-qadam', 'القدم'], ['c-minor', 'الأصغرية والاحتساب'], ['c-interruptions', 'الانقطاع'], ['c-thanks', 'الشكر'], ['c-education', 'الدراسة والدورات'], ['c-leaves', 'الإجازات'], ['c-weapons', 'العهدة'], ['c-injuries', 'الإصابات'], ['c-attach', 'مرفقات أخرى'], ['c-history', 'سجل التعديلات']];
+  const FORM_NAV = [['c-personal', 'الشخصية'], ['c-appoint', 'التعيين'], ['c-address', 'السكن'], ['c-family', 'العائلة'], ['c-docs', 'الوثائق'], ['c-contact', 'الاتصال'], ['c-status', 'الحالة'], ['rows-promotions', 'الترقيات'], ['rows-allowances', 'العلاوات'], ['c-qadam', 'القدم'], ['c-minor', 'الأصغرية والاحتساب'], ['c-interruptions', 'الانقطاع'], ['c-thanks', 'الشكر'], ['c-education', 'الدراسة والدورات'], ['c-leaves', 'الإجازات'], ['c-weapons', 'العهدة'], ['c-injuries', 'الإصابات'], ['c-history', 'سجل التعديلات']];
   function viewForm() {
     const d = S.draft;
     const isNew = !members().some((m) => m.id === d.id);
@@ -408,8 +408,6 @@
       ${rowCard('leaves', 'الإجازات', 'إضافة إجازة', '', 'c-leaves')}
       ${rowCard('weapons', 'العهدة والسلاح', 'إضافة عهدة', '', 'c-weapons')}
       ${rowCard('injuries', 'الإصابات ونسبة العجز', 'إضافة إصابة', '', 'c-injuries')}
-      <div class="card" id="c-attach"><h3>مرفقات أخرى <span class="act"><button class="btn sm" id="attAdd">＋ إضافة مرفق</button></span></h3>
-        <div class="muted" style="font-size:13px;margin:-6px 0 10px">صور كتب التعيين والترقيات تنرفق بسطرها بالأعلى. هنا أي مستند ثاني. ما تطلع بالطباعة والتصدير</div><div class="rows" id="attList"></div></div>
       <div class="card" id="c-history"><h3>سجل التعديلات</h3><div id="histList"></div></div>
       <div class="card"><h3>ملاحظات</h3><textarea data-b="notes">${e(d.notes)}</textarea></div>
       <div class="form-actions">
@@ -437,18 +435,12 @@
       viewForm();
     }));
     ROW_KEYS.forEach(renderRows);
-    renderStatusCard(); renderAttachments(); renderHistory();
+    renderStatusCard(); renderHistory();
     if ($('#holdChk')) {
       $('#holdChk').onchange = (ev) => { S.draft.promoHold = ev.target.checked; $('#holdReason').disabled = !ev.target.checked; S.dirty = true; updateNext(); };
       $('#holdReason').oninput = (ev) => { S.draft.promoHoldReason = ev.target.value; S.dirty = true; };
     }
     $$('[data-jump]').forEach((b) => (b.onclick = () => { const t = $('#' + b.dataset.jump); if (t) t.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
-    $('#attAdd').onclick = async () => {
-      const files = await api.attachAdd(d.id);
-      if (!files || !files.length) return;
-      (d.attachments = d.attachments || []).push(...files.map((f) => ({ title: f.name.replace(/\.[^.]+$/, ''), ...f })));
-      S.dirty = true; renderAttachments(); toast(`تمت إضافة ${files.length} مرفق — اضغط حفظ`, 'ok');
-    };
     bindInputs($('#view'));
     $$('[data-add]').forEach((b) => (b.onclick = () => {
       const k = b.dataset.add;
@@ -502,8 +494,8 @@
   });
 
   const ROW_DEF = {
-    appointments: { cls: 'r-wrap', fields: [['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الأمر', 'date'], ['issuer', 'جهة إصدار الأمر', ''], ['book', 'صورة الكتاب', 'attach'], ['namesList', 'قائمة الأسماء', 'sel:names'], ['namesFile', 'صورة القائمة', 'attach']] },
-    promotions: { cls: 'r-wrap', fields: [['rank', 'الرتبة / الدرجة', 'rank'], ['issuer', 'جهة الإصدار', ''], ['no', 'رقم الكتاب', 'num'], ['bookDate', 'تاريخ الكتاب', 'date'], ['date', 'تاريخ الترقية', 'date'], ['book', 'صورة الكتاب', 'attach'], ['namesList', 'قائمة الأسماء', 'sel:names'], ['namesFile', 'صورة القائمة', 'attach']] },
+    appointments: { cls: 'r-app', fields: [['no', 'رقم الأمر', 'num'], ['date', 'تاريخ الأمر', 'date'], ['issuer', 'جهة إصدار الأمر', '']] },
+    promotions: { cls: 'r-pro5', fields: [['rank', 'الرتبة / الدرجة', 'rank'], ['issuer', 'جهة الإصدار', ''], ['no', 'رقم الكتاب', 'num'], ['bookDate', 'تاريخ الكتاب', 'date'], ['date', 'تاريخ الترقية', 'date']] },
     allowances: { cls: 'r-alw', fields: [['num', 'العلاوة', 'ordinal'], ['issuer', 'الجهة', ''], ['orderNo', 'الرقم', 'num'], ['date', 'التاريخ', 'date']] },
     directorates: { cls: 'r-dir', fields: [['name', 'اسم المديرية', ''], ['bookNo', 'رقم الكتاب', 'num'], ['date', 'التاريخ', 'date'], ['releaseDate', 'تاريخ الانفكاك', 'date']] },
     penalties: { cls: 'r-pen', fields: [['desc', 'العقوبة / السبب', ''], ['months', 'مدة التأخير (شهر)', 'num'], ['date', 'تاريخ العقوبة *', 'date']] },

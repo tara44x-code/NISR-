@@ -263,3 +263,4 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); cu
 
 .cat-row { display: flex; justify-content: flex-start; margin-bottom: 12px; }
 @media (max-width: 1250px) { .g4 { grid-template-columns: repeat(2, 1fr); } .stats { grid-template-columns: repeat(3, 1fr); } .export-grid { grid-template-columns: repeat(2, 1fr); } }
+.r-pro5 { grid-template-columns: 34px 1.2fr 1.3fr .8fr 1fr 1fr 40px; }
